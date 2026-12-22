@@ -17,6 +17,6 @@ router.get("/:id/mensajes", protegerRuta(["admin", "funcionario", "usuario"]), t
 router.post("/:id/mensajes", protegerRuta(["admin", "funcionario", "usuario"]), ticketController.agregarMensaje);
 router.put("/:id/cerrar", protegerRuta(["admin", "funcionario"]), ticketController.cerrarTicket);
 router.put("/:id/reabrir", protegerRuta(["admin", "funcionario"]), ticketController.reabrirTicket);
-router.put("/:id/estado", updateTicketStatus);
+router.put("/:id/estado", protegerRuta(["admin", "funcionario", "usuario"]), updateTicketStatus);
 
 module.exports = router;

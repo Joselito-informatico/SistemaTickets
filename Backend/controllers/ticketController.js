@@ -199,9 +199,20 @@ exports.updateTicketStatus = async (req, res) => {
   try {
     const { id } = req.params;
     const { estado } = req.body;
+    if (!["abierto", "en proceso", "cerrado"].includes(estado)) {
+      return res.status(400).json({ message: "Estado inválido" });
+    }
     const ticket = await Ticket.findById(id);
     if (!ticket) {
       return res.status(404).json({ message: "Ticket no encontrado" });
+    }
+    // Admin: cualquier ticket. Funcionario: solo los asignados.
+    // Creador: solo puede cerrar el suyo (lo usa el asistente virtual).
+    const esAdmin = req.user.rol === "admin";
+    const esAsignado = req.user.rol === "funcionario" && ticket.asignadoA?.toString() === req.user.id;
+    const cierraElSuyo = ticket.creadoPor.toString() === req.user.id && estado === "cerrado";
+    if (!esAdmin && !esAsignado && !cierraElSuyo) {
+      return res.status(403).json({ message: "No tienes permiso para cambiar el estado de este ticket" });
     }
     ticket.estado = estado;
     await ticket.save();

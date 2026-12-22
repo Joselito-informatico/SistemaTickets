@@ -4,9 +4,15 @@ const Peticion = require('../models/Peticion');
 const User = require('../models/User');
 const bcrypt = require("bcrypt");
 
+// Formato de un hash de bcrypt; las peticiones antiguas pueden tener texto plano.
+const ES_HASH_BCRYPT = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+
 exports.getAllPeticiones = async (req, res) => {
   try {
-    const peticiones = await Peticion.find().populate("usuario", "nombre fotoPerfil email");
+    // Las contraseñas no se envían al cliente
+    const peticiones = await Peticion.find()
+      .select("-nuevaContraseña -contraseñaAnterior")
+      .populate("usuario", "nombre fotoPerfil email");
     if (!peticiones || peticiones.length === 0) {
       return res.status(404).json({ message: "No hay peticiones registradas" });
     }
@@ -37,13 +43,18 @@ exports.approvePeticion = async (req, res, next) => {
     if (!peticion) {
       return res.status(404).json({ message: 'Petición no encontrada' });
     }
-    // Solo el admin puede gestionar peticiones de funcionarios en ciertos casos
-    if (peticion.detalle === "Resetear contraseña" && peticion.usuario.rol === "funcionario" && req.user.rol === "funcionario") {
-      return res.status(403).json({ message: "Solo el admin puede gestionar peticiones de funcionarios" });
+    if (peticion.estado !== "pendiente") {
+      return res.status(409).json({ message: "La petición ya fue gestionada" });
+    }
+    // Solo el admin puede cambiar contraseñas de funcionarios y administradores
+    if (peticion.nuevaContraseña && peticion.usuario.rol !== "usuario" && req.user.rol !== "admin") {
+      return res.status(403).json({ message: "Solo el admin puede gestionar esta petición" });
     }
     // Si se solicita cambiar la contraseña, actualizarla (hash)
     if (peticion.nuevaContraseña) {
-      const hashedPassword = await bcrypt.hash(peticion.nuevaContraseña, 10);
+      const hashedPassword = ES_HASH_BCRYPT.test(peticion.nuevaContraseña)
+        ? peticion.nuevaContraseña
+        : await bcrypt.hash(peticion.nuevaContraseña, 10);
       await User.findByIdAndUpdate(peticion.usuario._id, { passwordHash: hashedPassword });
     } else if (peticion.nuevaFoto) {
       // Actualizar foto de perfil
@@ -64,9 +75,9 @@ exports.rejectPeticion = async (req, res, next) => {
     if (!peticion) {
       return res.status(404).json({ message: 'Petición no encontrada' });
     }
-    // Solo el admin puede gestionar peticiones de funcionarios
-    if (peticion.usuario.rol === "funcionario" && req.user.rol === "funcionario") {
-      return res.status(403).json({ message: "Solo el admin puede gestionar peticiones de funcionarios" });
+    // Solo el admin puede gestionar peticiones de funcionarios y administradores
+    if (peticion.usuario.rol !== "usuario" && req.user.rol !== "admin") {
+      return res.status(403).json({ message: "Solo el admin puede gestionar esta petición" });
     }
     peticion.estado = 'rechazado';
     await peticion.save();

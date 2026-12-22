@@ -170,13 +170,12 @@ const Peticiones = () => {
                 </div>
               </div>
             )}
-            {selectedPeticion.nuevaContraseña && (
+            {selectedPeticion.detalle === "Resetear contraseña" && (
               <div className="password-reset-info">
                 <h3>Solicitud de Cambio de Contraseña</h3>
                 <p>
                   El usuario <strong>{selectedPeticion.usuario?.nombre || "desconocido"}</strong> solicita cambiar su contraseña.
                 </p>
-                <p><strong>Nueva Contraseña:</strong> {selectedPeticion.nuevaContraseña}</p>
                 <p>Revise cuidadosamente esta solicitud antes de aprobar el cambio.</p>
               </div>
             )}

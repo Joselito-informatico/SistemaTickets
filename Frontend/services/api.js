@@ -37,7 +37,7 @@ export const getTicketById = async (id) => {
 
 export const updateTicketStatus = async (id, estado) => {
   try {
-    const response = await axios.put(`${API_URL}/tickets/${id}/estado`, { estado });
+    const response = await api.put(`/tickets/${id}/estado`, { estado });
     return response.data;
   } catch (error) {
     console.error("Error al actualizar el estado del ticket:", error);

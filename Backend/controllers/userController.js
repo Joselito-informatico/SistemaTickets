@@ -90,22 +90,16 @@ exports.resetPassword = async (req, res, next) => {
   try {
     const user = await User.findOne({ email });
     if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
-    if (user.rol === "admin") {
-      // Nota: Se recomienda también hashear la contraseña para admin
-      user.passwordHash = nuevaContraseña;
-      await user.save();
-      return res.status(200).json({ message: "Contraseña actualizada correctamente" });
-    } else {
-      const Peticion = require("../models/Peticion");
-      const nuevaPeticion = new Peticion({
-        usuario: user._id,
-        detalle: "Resetear contraseña",
-        contraseñaAnterior: user.passwordHash,
-        nuevaContraseña,
-      });
-      await nuevaPeticion.save();
-      return res.status(201).json({ message: "Solicitud de restablecimiento de contraseña enviada para aprobación" });
-    }
+    // La ruta es pública: nunca cambia la contraseña directamente, sin importar el rol.
+    // Solo crea una petición (con la contraseña ya hasheada) que debe aprobarse.
+    const Peticion = require("../models/Peticion");
+    const nuevaPeticion = new Peticion({
+      usuario: user._id,
+      detalle: "Resetear contraseña",
+      nuevaContraseña: await bcrypt.hash(nuevaContraseña, 10),
+    });
+    await nuevaPeticion.save();
+    return res.status(201).json({ message: "Solicitud de restablecimiento de contraseña enviada para aprobación" });
   } catch (error) {
     next(error);
   }
