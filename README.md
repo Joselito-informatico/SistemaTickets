@@ -1,133 +1,106 @@
-# 🛠️ Sistema de Gestión de Tickets - SistemaTickets
+# Sistema de Gestión de Tickets
 
-Proyecto desarrollado como parte de una práctica profesional. El sistema permite a usuarios crear y gestionar tickets de ayuda, mientras que los administradores pueden supervisar, asignar y cerrar solicitudes. Este repositorio es la base para futuros desarrollos.
+Plataforma web de gestión de incidencias técnicas, desarrollada durante mi práctica profesional en TI-Impulso (febrero – abril de 2025). Los usuarios crean tickets y reciben ayuda de un asistente virtual; los funcionarios atienden los casos asignados y los administradores supervisan la operación.
 
-> 🔧 **Stack Tecnológico**: React 18 + Node.js + Express + MongoDB
+**Stack:** React · Node.js · Express · MongoDB (MERN)
 
----
+## Funcionalidades
 
-## 📸 Capturas de Pantalla
+- **Gestión de tickets:** creación por categoría y subcategoría, asignación a funcionarios, conversación dentro del ticket, cierre y reapertura.
+- **Asistente virtual (chatbot):** sugiere soluciones para el problema informado (detalle más abajo).
+- **Panel de métricas por rol:** gráficos de tickets por categoría, por estado y tendencia mensual, además de la distribución de usuarios para administradores.
+- **Tres roles:** administrador, funcionario y usuario, con autenticación mediante JWT.
+- **Gestión de usuarios, peticiones y calendario de eventos.**
 
-- ![Login](./assets/screenshots/login.png)
-- ![Dashboard](./assets/screenshots/dashboard.png)
-- ![Detalle Ticket](./assets/screenshots/detalle_ticket.png)
+## Cómo funciona el chatbot
 
----
+El chatbot está integrado en el detalle del ticket y trabaja con **respuestas predefinidas**; no usa modelos de IA generativa.
 
-## 🚀 Cómo ejecutar el proyecto
+1. El usuario abre su ticket y llama al asistente virtual.
+2. El frontend consulta `GET /api/chatbot` con la categoría y la subcategoría del ticket.
+3. El backend busca las respuestas en MongoDB y las devuelve en orden.
+4. El asistente muestra las soluciones y pregunta si el problema se resolvió.
+5. Si el usuario confirma, el ticket se cierra. Si no, se le informa que un funcionario revisará el caso.
 
-### 📦 Requisitos previos
-- Node.js (versión LTS recomendada)
-- MongoDB (local o MongoDB Atlas)
+El objetivo es resolver los problemas frecuentes en la primera interacción (FCR), sin intervención de un funcionario.
 
----
+El endpoint también acepta el parámetro opcional `keyword`, que busca coincidencias con palabras clave sin distinguir tildes ni mayúsculas. La interfaz actual todavía no lo utiliza.
 
-### 🧩 Clonar el repositorio
+Las respuestas se guardan en la colección del modelo `ChatbotResponse`. El repositorio no incluye datos de ejemplo, por lo que hay que cargarlas antes de usar el asistente:
 
-```
-git clone https://github.com/Joselito-informatico/SistemaTickets.git
-cd SistemaTickets
-```
-
----
-
-### 🔧 Configuración del Backend
-
-```
-cd Backend
-npm install
-```
-
-#### 📝 Configura las variables de entorno en un archivo `.env`:
-
-```env
-PORT=5000
-MONGO_URI=mongodb:tu_mongo_uri
-JWT_SECRET=tu_clave_secreta
+```json
+{
+  "categoria": "Redes",
+  "subcategoria": "Wi-Fi",
+  "keywords": { "contraseña": "Verifica que la contraseña de la red sea correcta." },
+  "defaultResponse": "Un funcionario revisará tu caso.",
+  "responses": [
+    { "orden": 1, "respuesta": "Reinicia el router y espera dos minutos." },
+    { "orden": 2, "respuesta": "Olvida la red en tu equipo y vuelve a conectarte." }
+  ]
+}
 ```
 
-#### ▶️ Ejecutar el servidor
+## Estructura del proyecto
 
-```
-npm run dev
-```
-
-> El backend quedará disponible en `http://localhost:5000/api`
-
----
-
-### 💻 Configuración del Frontend
-
-```
-cd ../Frontend
-npm install
-```
-
-#### 📝 Configura el archivo `.env` en la raíz de `Frontend`:
-
-```env
-REACT_APP_API_URL=http://localhost:5000/api
-```
-
-#### ▶️ Ejecutar el cliente
-
-```
-npm start
-```
-
-> La aplicación se abrirá automáticamente en `http://localhost:3000`
-
----
-
-## 📁 Estructura del Proyecto
-
-```
+```text
 SistemaTickets/
 ├── Backend/
 │   ├── controllers/
 │   ├── middlewares/
 │   ├── models/
 │   ├── routes/
-│   ├── logger.js
-│   └── app.js
-└── Frontend/
-    ├── public/
-    └── src/
-        ├── components/
-        ├── context/
-        ├── services/
-        └── App.js
+│   ├── app.js
+│   └── logger.js
+├── Frontend/
+│   ├── components/
+│   ├── context/
+│   ├── public/
+│   ├── services/
+│   ├── App.js
+│   └── index.js
+├── Documentación Técnica del Sistema de Tickets.pdf
+└── Manual de usuario.pdf
 ```
 
----
+## Configuración
 
-## 💡 Posibles mejoras
+> El repositorio contiene el código fuente, pero no los archivos `package.json`. Para ejecutarlo hay que crear ambos proyectos e instalar las dependencias que importa el código.
 
-- 🧠 Integración completa de un chatbot de IA.
-- 📊 Panel de estadísticas más avanzado con filtros y exportación.
-- 📂 Soporte para adjuntar archivos en los tickets.
-- 🔔 Sistema de notificaciones en tiempo real.
-- 🌐 Internacionalización (multi-idioma).
-- 👥 Roles más detallados (superadmin, soporte, etc.)
+Requisitos: Node.js y MongoDB (local o Atlas).
 
----
+**Backend** (`Backend/.env`):
 
-## 📌 Estado del Proyecto
+```env
+PORT=5000
+MONGO_URI=tu_uri_de_mongodb
+JWT_SECRET=tu_clave_secreta
+```
 
-> 🎯 **Base finalizada** – funcional para gestión básica de tickets. Ideal para extender con nuevas funcionalidades.
+**Frontend** (`.env`, proyecto de tipo Create React App):
 
----
+```env
+REACT_APP_API_URL=http://localhost:5000/api
+```
 
-## 👨‍💻 Autor
+## Documentación
 
-- **Joselito-informatico**  
-  GitHub: [@Joselito-informatico](https://github.com/Joselito-informatico)
+- [Documentación técnica](Documentaci%C3%B3n%20T%C3%A9cnica%20del%20Sistema%20de%20Tickets.pdf)
+- [Manual de usuario](Manual%20de%20usuario.pdf)
 
----
+## Posibles mejoras
 
-## 📄 Licencia
+- Conectar la búsqueda por palabras clave del chatbot con la interfaz.
+- Incorporar un modelo de IA para responder consultas en lenguaje natural.
+- Medir la tasa de resolución en la primera interacción (FCR) en el panel.
+- Adjuntar archivos en los tickets.
+- Enviar notificaciones en tiempo real.
+- Agregar filtros y exportación a las estadísticas.
 
-Este proyecto está licenciado bajo la **MIT License**.  
-Consulta el archivo [LICENSE](./LICENSE) para más información.
+## Autor
 
----
+**José Ignacio Le Blanc Aravena** · [Portafolio](https://jleblanc.vercel.app) · [LinkedIn](https://www.linkedin.com/in/j-leblanc-ing/) · [GitHub](https://github.com/Joselito-informatico)
+
+## Licencia
+
+MIT.
