@@ -7,6 +7,8 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true },
   passwordHash: { type: String, required: true },
   rol: { type: String, enum: ["admin", "funcionario", "usuario"], required: true },
+  // Aumenta al cerrar sesión o cambiar la contraseña e invalida los tokens anteriores
+  tokenVersion: { type: Number, default: 0 },
   isOnline: { type: Boolean, default: false },
   fotoPerfil: { type: String },
   cedula: String,

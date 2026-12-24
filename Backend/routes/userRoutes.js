@@ -1,55 +1,52 @@
 // Rutas para la gestión de usuarios.
 
-const express = require("express");
-const router = express.Router();
-const { body, param, validationResult } = require("express-validator");
+const router = require("express").Router();
+const { body, param } = require("express-validator");
 const userController = require("../controllers/userController");
-const { protegerRuta } = require("../middlewares/authMiddleware");
-const requireRole = require("../middlewares/roleMiddleware");
+const { permitirRoles } = require("../middlewares/authMiddleware");
+const { limiteReset } = require("../middlewares/limites");
+const validar = require("../middlewares/validar");
 
-// Ruta para resetear contraseña (pública)
-router.put(
-  "/reset-password",
-  [
-    body("email").isEmail().withMessage("Debe proporcionar un correo electrónico válido"),
-    body("nuevaContraseña").notEmpty().withMessage("La nueva contraseña es obligatoria")
-  ],
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()){
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
-  userController.resetPassword
-);
+const idValido = param("id").isMongoId().withMessage("El ID no es válido");
+const esCorreo = () => body("email").isEmail().withMessage("Debe ser un correo electrónico válido").normalizeEmail();
+// bcrypt solo considera los primeros 72 caracteres
+const esClave = (campo) =>
+  body(campo).isString().isLength({ min: 8, max: 72 }).withMessage("La contraseña debe tener entre 8 y 72 caracteres");
+const esRol = () => body("rol").isIn(["admin", "funcionario", "usuario"]).withMessage("Rol inválido");
+const datosPersonales = body(["fotoPerfil", "cedula", "nacionalidad", "sexo", "fechaNacimiento", "direccion", "telefono"])
+  .optional()
+  .isString()
+  .withMessage("Los datos personales no son válidos");
 
-router.get("/profile", protegerRuta(["usuario", "funcionario", "admin"]), userController.getUserProfile);
-router.get("/", protegerRuta(["admin", "funcionario", "usuario"]), userController.getAllUsers);
+// Única ruta pública de este archivo
+router.put("/reset-password", limiteReset, validar(esCorreo(), esClave("nuevaContraseña")), userController.resetPassword);
+
+router.get("/profile", userController.getUserProfile);
+router.get("/", permitirRoles("admin"), userController.getAllUsers);
 router.post(
   "/",
-  protegerRuta(),
-  requireRole("admin"),
-  [
-    body("nombre").notEmpty().withMessage("El nombre es obligatorio").trim(),
-    body("email").isEmail().withMessage("Debe ser un correo electrónico válido").normalizeEmail(),
-    body("passwordHash").notEmpty().withMessage("La contraseña es obligatoria"),
-    body("rol").isIn(["admin", "funcionario", "usuario"]).withMessage("Rol inválido"),
-  ],
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
+  permitirRoles("admin"),
+  validar(
+    body("nombre").isString().trim().notEmpty().withMessage("El nombre es obligatorio"),
+    esCorreo(),
+    esClave("password"),
+    esRol(),
+    datosPersonales
+  ),
   userController.createUser
 );
-router.put("/:id", protegerRuta(["admin", "funcionario"]), userController.updateUser);
-
-router.get("/random-funcionario", protegerRuta(["admin", "funcionario"]), requireRole("admin"), (req, res, next) => {
-  const { getFuncionarioAleatorio } = require("../controllers/userController");
-  getFuncionarioAleatorio(req, res, next);
-});
+router.put(
+  "/:id",
+  permitirRoles("admin", "funcionario"),
+  validar(
+    idValido,
+    body("nombre").optional().isString().trim().notEmpty().withMessage("El nombre es obligatorio"),
+    esRol().optional(),
+    esClave("password").optional({ values: "falsy" }),
+    datosPersonales
+  ),
+  userController.updateUser
+);
+router.delete("/:id", permitirRoles("admin"), validar(idValido), userController.deleteUser);
 
 module.exports = router;

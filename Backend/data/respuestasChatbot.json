@@ -1,0 +1,12 @@
+[
+  { "categoria": "Hardware", "subcategoria": "Teclado", "respuestas": ["Desconecta el teclado, espera diez segundos y vuelve a conectarlo.", "Prueba el teclado en otro puerto USB."] },
+  { "categoria": "Hardware", "subcategoria": "Monitor", "respuestas": ["Revisa que el cable de video esté firme en ambos extremos.", "Presiona Windows + P y elige «Extender»."] },
+  { "categoria": "Hardware", "subcategoria": "CPU", "respuestas": ["Reinicia el equipo y cierra los programas que no uses.", "Revisa que quede espacio libre en el disco."] },
+  { "categoria": "Hardware", "subcategoria": "Impresora", "respuestas": ["Apaga la impresora, retira el papel atascado y enciéndela de nuevo.", "Cancela los documentos pendientes en la cola de impresión."] },
+  { "categoria": "Software", "subcategoria": "Sistema Operativo", "respuestas": ["Instala las actualizaciones pendientes y reinicia el equipo."] },
+  { "categoria": "Software", "subcategoria": "Aplicaciones", "respuestas": ["Cierra la aplicación por completo y vuelve a abrirla.", "Si sigue fallando, reinstálala desde el portal interno."] },
+  { "categoria": "Software", "subcategoria": "Licencias", "respuestas": ["Cierra sesión en el programa y vuelve a entrar con tu cuenta corporativa."] },
+  { "categoria": "Redes", "subcategoria": "WiFi", "respuestas": ["Apaga y enciende el WiFi del equipo.", "Olvida la red y vuelve a conectarte con tu clave."] },
+  { "categoria": "Redes", "subcategoria": "Cableado", "respuestas": ["Revisa que el cable de red esté firme y que la luz del puerto encienda."] },
+  { "categoria": "Redes", "subcategoria": "Firewall", "respuestas": ["Anota la dirección del sitio bloqueado para que un funcionario pueda habilitarlo."] }
+]

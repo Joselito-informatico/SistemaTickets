@@ -1,48 +1,36 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import api from "../services/api";
-import { AuthContext } from "../context/AuthContext";
+import api, { mensajeDeError } from "../services/api";
+import useActualizar from "../services/useActualizar";
 import "./DetalleTicket.css";
 
 const UDetalleTicket = () => {
   const { id } = useParams();
-  const { auth } = useContext(AuthContext);
   const [ticket, setTicket] = useState(null);
+  const [error, setError] = useState("");
   const [mensajes, setMensajes] = useState([]);
   const [mensajesChatbot, setMensajesChatbot] = useState([]); // Mensajes del chatbot (no desaparecen)
   const [nuevoMensaje, setNuevoMensaje] = useState("");
-  const [mostrarChatbot, setMostrarChatbot] = useState(false);
   const [esperandoConfirmacion, setEsperandoConfirmacion] = useState(false);
-  const token = localStorage.getItem("token");
 
-  useEffect(() => {
-    fetchTicket();
-    fetchMensajes();
-    const interval = setInterval(fetchMensajes, 5000);
-    return () => clearInterval(interval);
-  }, [id]);
 
   const fetchTicket = async () => {
     try {
-      const response = await api.get(`/tickets/${id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/tickets/${id}`);
       setTicket(response.data);
     } catch (error) {
-      console.error("Error al obtener el ticket:", error);
+      setError(mensajeDeError(error, "No se pudo cargar el ticket"));
     }
   };
 
   const fetchMensajes = async () => {
     try {
-      const response = await api.get(`/tickets/${id}/mensajes`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/tickets/${id}/mensajes`);
       // Solo se muestran los mensajes que no son del chatbot
-      setMensajes(response.data.filter(msg => msg.usuario.rol !== "chatbot"));
+      setMensajes(response.data.filter(msg => msg.usuario?.rol !== "chatbot"));
     } catch (error) {
-      console.error("Error al obtener mensajes:", error);
+      // El motivo ya se muestra al cargar el ticket; se reintenta en la próxima consulta
     }
   };
 
@@ -81,7 +69,7 @@ const UDetalleTicket = () => {
         ...prev,
         {
           usuario: { nombre: "Asistente Virtual", rol: "chatbot" },
-          mensaje: "No tengo más soluciones, se asignará a un funcionario."
+          mensaje: "No tengo una solución para este caso."
         }
       ]);
       setEsperandoConfirmacion(true);
@@ -109,9 +97,12 @@ const UDetalleTicket = () => {
         ...prev,
         {
           usuario: { nombre: "Asistente Virtual", rol: "chatbot" },
-          mensaje: "Se asignará a un funcionario para revisar el caso."
+          mensaje: "Avisé al equipo de soporte. Un funcionario revisará tu caso y te responderá aquí."
         }
       ]);
+      api.post(`/tickets/${id}/ayuda`).catch((error) =>
+        toast.error(mensajeDeError(error, "No se pudo avisar al equipo de soporte"))
+      );
     }
     setEsperandoConfirmacion(false);
   };
@@ -120,8 +111,7 @@ const UDetalleTicket = () => {
     try {
       await api.put(
         `/tickets/${id}/estado`,
-        { estado: "cerrado" },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { estado: "cerrado" }
       );
       toast.success("✅ El asistente virtual ha cerrado el ticket.");
       fetchTicket();
@@ -131,6 +121,14 @@ const UDetalleTicket = () => {
     }
   };
 
+  const actualizar = () => {
+    fetchTicket();
+    fetchMensajes();
+  };
+
+  useEffect(actualizar, [id]);
+  useActualizar(actualizar, 5);
+
   const enviarMensaje = async (e) => {
     e.preventDefault();
     if (!nuevoMensaje.trim()) return;
@@ -138,13 +136,12 @@ const UDetalleTicket = () => {
     try {
       await api.post(
         `/tickets/${id}/mensajes`,
-        { mensaje: nuevoMensaje },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { mensaje: nuevoMensaje }
       );
       setNuevoMensaje("");
       fetchMensajes();
     } catch (error) {
-      console.error("Error al enviar mensaje:", error);
+      toast.error(mensajeDeError(error, "No se pudo enviar el mensaje"));
     }
   };
 
@@ -154,6 +151,9 @@ const UDetalleTicket = () => {
         <>
           <h1>{ticket.titulo}</h1>
           <div className="ticket-info">
+            <span className={`estado-ticket estado-${ticket.estado.replace(" ", "-").toLowerCase()}`}>
+              {ticket.estado}
+            </span>
             <p><strong>Categoría:</strong> {ticket.categoria}</p>
             <p><strong>Subcategoría:</strong> {ticket.subcategoria}</p>
             <p>
@@ -174,9 +174,9 @@ const UDetalleTicket = () => {
             </p>
           </div>
 
-          {!esperandoConfirmacion && (
+          {!esperandoConfirmacion && ticket.estado !== "cerrado" && (
             <button className="btn-asistente-virtual" onClick={llamarChatbot}>
-              {mostrarChatbot ? "Ocultar Asistente Virtual" : "Llamar Asistente Virtual"}
+              Llamar Asistente Virtual
             </button>
           )}
 
@@ -238,7 +238,7 @@ const UDetalleTicket = () => {
           </form>
         </>
       ) : (
-        <p>Cargando ticket...</p>
+        <p>{error || "Cargando ticket..."}</p>
       )}
     </div>
   );

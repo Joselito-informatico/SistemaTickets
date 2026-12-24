@@ -19,18 +19,18 @@ router.get("/", async (req, res, next) => {
   try {
     const { categoria, subcategoria, keyword } = req.query;
 
-    if (!categoria || !subcategoria) {
+    if (typeof categoria !== "string" || typeof subcategoria !== "string") {
       return res.status(400).json({ message: "Debe proporcionar 'categoria' y 'subcategoria'" });
     }
 
     // Buscar el documento correspondiente en la colección
     const chatbotData = await ChatbotResponse.findOne({ categoria, subcategoria });
     if (!chatbotData) {
-      return res.status(404).json({ message: "No se encontraron respuestas para esta categoría y subcategoría." });
+      return res.status(200).json({ respuestas: [] });
     }
 
     // Si se proporciona una keyword, se normaliza para comparar
-    if (keyword) {
+    if (typeof keyword === "string" && chatbotData.keywords) {
       const normalizedKeyword = normalizeText(keyword);
       // console.log("Normalized keyword:", normalizedKeyword); // Útil para depuración
       let matchedResponse = null;
@@ -57,7 +57,6 @@ router.get("/", async (req, res, next) => {
     // Si no hay respuestas en el arreglo, devolver la respuesta por defecto
     return res.status(200).json({ respuestas: [{ respuesta: chatbotData.defaultResponse }] });
   } catch (error) {
-    console.error("Error en el chatbot:", error);
     next(error);
   }
 });

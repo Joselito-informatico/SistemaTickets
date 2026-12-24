@@ -1,52 +1,26 @@
-// Contexto para la autenticación y gestión del estado del usuario en toda la aplicación.
+// Contexto con la sesión del usuario para toda la aplicación.
 
-import React, { createContext, useState, useEffect } from "react";
-import { QueryClient } from "@tanstack/react-query";
+import React, { createContext, useState } from "react";
+import { borrarSesion, guardarSesion, leerSesion } from "../services/sesion";
 
 export const AuthContext = createContext();
-const queryClient = new QueryClient();
 
 export const AuthProvider = ({ children }) => {
-  const [auth, setAuth] = useState({
-    token: localStorage.getItem("token") || null,
-    role: localStorage.getItem("role") || null,
-    email: localStorage.getItem("email") || null,
-    userId: localStorage.getItem("userId") || null,
-    nombre: localStorage.getItem("nombre") || null,
-  });
-
-  useEffect(() => {
-    if (!auth.token) {
-      logout();
-    }
-  }, []);
+  // El número de sesión cambia en cada entrada, para que las pantallas partan de cero
+  const [auth, setAuth] = useState(() => ({ ...leerSesion(), numero: 0 }));
+  const actualizar = () => setAuth((anterior) => ({ ...leerSesion(), numero: anterior.numero + 1 }));
 
   const login = (data) => {
-    if (data && data.token) {
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("role", data.usuario.rol);
-      localStorage.setItem("email", data.usuario.email);
-      localStorage.setItem("userId", data.usuario.id);
-      localStorage.setItem("nombre", data.usuario.nombre);
-      setAuth({
-        token: data.token,
-        role: data.usuario.rol,
-        email: data.usuario.email,
-        userId: data.usuario.id,
-        nombre: data.usuario.nombre,
-      });
-    }
+    guardarSesion(data);
+    actualizar();
   };
 
-  const logout = () => {
-    localStorage.clear();
-    setAuth({ token: null, role: null, email: null, userId: null, nombre: null });
-    queryClient.clear();
+  // Al salir de la demo se vuelve a la sesión real, si había una abierta
+  const logout = (despues) => {
+    borrarSesion();
+    despues?.();
+    actualizar();
   };
 
-  return (
-    <AuthContext.Provider value={{ auth, login, logout, queryClient }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={{ auth, login, logout }}>{children}</AuthContext.Provider>;
 };

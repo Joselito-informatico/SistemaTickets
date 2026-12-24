@@ -84,6 +84,10 @@ table tr:hover {
   background-color: #27ae60;  /* Verde para abierto */
 }
 
+.estado-en-proceso {
+  background-color: #b9570c;
+}
+
 .estado-cerrado {
   background-color: #999;     /* Gris para cerrado */
 }

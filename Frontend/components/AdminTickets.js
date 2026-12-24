@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useContext } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import api, { mensajeDeError } from "../services/api";
+import useActualizar from "../services/useActualizar";
 import { toast } from "react-toastify";
 import Modal from "react-modal";
 import "./Tickets.css";
@@ -51,10 +52,7 @@ const AdminTickets = () => {
 
   const fetchTickets = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await axios.get(`${process.env.REACT_APP_API_URL}/tickets`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/tickets`);
       setTickets(response.data);
     } catch (error) {
       console.error("Error al obtener tickets:", error);
@@ -64,16 +62,15 @@ const AdminTickets = () => {
 
   const fetchFuncionarios = async () => {
     try {
-      const token = localStorage.getItem("token");
-      const response = await axios.get(`${process.env.REACT_APP_API_URL}/users?role=funcionario`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/users?role=funcionario`);
       setFuncionarios(response.data);
     } catch (error) {
       console.error("Error al obtener funcionarios:", error);
       toast.error("Error al obtener funcionarios");
     }
   };
+
+  useActualizar(fetchTickets);
 
   // Filtrar tickets por título, categoría o estado
   const filteredTickets = tickets.filter(ticket =>
@@ -115,27 +112,22 @@ const AdminTickets = () => {
       return;
     }
     try {
-      const token = localStorage.getItem("token");
-      await axios.put(
-        `${process.env.REACT_APP_API_URL}/tickets/${ticketSeleccionado._id}/asignar`, 
-        { usuarioAsignado },
-        { headers: { Authorization: `Bearer ${token}` } }
+      await api.put(
+        `/tickets/${ticketSeleccionado._id}/asignar`, 
+        { usuarioAsignado }
       );
       toast.success("Ticket asignado correctamente");
       fetchTickets();
       handleCloseModal();
     } catch (error) {
       console.error("Error al asignar ticket:", error);
-      toast.error("Error al asignar el ticket");
+      toast.error(mensajeDeError(error, "Error al asignar el ticket"));
     }
   };
 
   const handleCloseTicket = async (ticketId) => {
     try {
-      const token = localStorage.getItem("token");
-      await axios.put(`${process.env.REACT_APP_API_URL}/tickets/${ticketId}/cerrar`, {}, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await api.put(`/tickets/${ticketId}/cerrar`, {});
       toast.success("Ticket cerrado correctamente");
       fetchTickets();
     } catch (error) {
@@ -144,12 +136,19 @@ const AdminTickets = () => {
     }
   };
 
+  const handleStartTicket = async (ticketId) => {
+    try {
+      await api.put(`/tickets/${ticketId}/estado`, { estado: "en proceso" });
+      toast.success("Ticket en proceso");
+      fetchTickets();
+    } catch (error) {
+      toast.error(mensajeDeError(error, "Error al cambiar el estado"));
+    }
+  };
+
   const handleReopenTicket = async (ticketId) => {
     try {
-      const token = localStorage.getItem("token");
-      await axios.put(`${process.env.REACT_APP_API_URL}/tickets/${ticketId}/reabrir`, {}, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await api.put(`/tickets/${ticketId}/reabrir`, {});
       toast.success("Ticket reabierto correctamente");
       fetchTickets();
     } catch (error) {
@@ -203,7 +202,7 @@ const AdminTickets = () => {
               <td>{ticket.titulo}</td>
               <td>{ticket.categoria}</td>
               <td>
-                <span className={`estado-ticket ${ticket.estado.toLowerCase() === "abierto" ? "estado-abierto" : "estado-cerrado"}`}>
+                <span className={`estado-ticket estado-${ticket.estado.toLowerCase().replace(" ", "-")}`}>
                   {ticket.estado}
                 </span>
               </td>
@@ -211,6 +210,9 @@ const AdminTickets = () => {
               <td className="action-buttons">
                 <button onClick={(e) => handleOpenModal(ticket, e)} className="assign">Asignar</button>
                 {ticket.estado.toLowerCase() === "abierto" && (
+                  <button onClick={(e) => { e.stopPropagation(); handleStartTicket(ticket._id); }} className="start">En proceso</button>
+                )}
+                {ticket.estado.toLowerCase() !== "cerrado" && (
                   <button onClick={(e) => { e.stopPropagation(); handleCloseTicket(ticket._id); }} className="close">Cerrar</button>
                 )}
                 {ticket.estado.toLowerCase() === "cerrado" && (
@@ -257,4 +259,4 @@ const AdminTickets = () => {
   );
 };
 
-export default AdminTickets;
+export default AdminTickets;

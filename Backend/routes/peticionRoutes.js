@@ -1,64 +1,23 @@
 // Rutas para gestionar peticiones de los usuarios.
 
-const express = require('express');
-const router = express.Router();
-const { body, param, validationResult } = require('express-validator');
-const peticionController = require('../controllers/peticionController');
-const { protegerRuta } = require("../middlewares/authMiddleware");
-const requireRole = require("../middlewares/roleMiddleware");
+const router = require("express").Router();
+const { body, param } = require("express-validator");
+const peticionController = require("../controllers/peticionController");
+const { permitirRoles } = require("../middlewares/authMiddleware");
+const validar = require("../middlewares/validar");
 
-router.get('/', protegerRuta(["admin", "funcionario"]), peticionController.getAllPeticiones);
+const idValido = param("id").isMongoId().withMessage("El ID no es válido");
 
+router.get("/", permitirRoles("admin", "funcionario"), peticionController.getAllPeticiones);
 router.post(
-  '/',
-  protegerRuta(),
-  [
-    body('usuario').notEmpty().withMessage('El campo "usuario" es obligatorio'),
-    body('detalle').notEmpty().withMessage('El detalle es obligatorio'),
-    body('nuevaFoto').notEmpty().withMessage('La nueva foto es obligatoria')
-  ],
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()){
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
+  "/",
+  validar(
+    body("detalle").isString().trim().notEmpty().withMessage("El detalle es obligatorio"),
+    body("nuevaFoto").isString().matches(/^data:image\/(png|jpeg|webp);base64,/).withMessage("La foto no es válida")
+  ),
   peticionController.createPeticion
 );
-
-router.put(
-  '/:id/aprobar',
-  protegerRuta(),
-  requireRole('admin', 'funcionario'),
-  [
-    param('id').isMongoId().withMessage('El ID debe ser un MongoID válido')
-  ],
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()){
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
-  peticionController.approvePeticion
-);
-
-router.put(
-  '/:id/rechazar',
-  protegerRuta(),
-  requireRole('admin', 'funcionario'),
-  [
-    param('id').isMongoId().withMessage('El ID debe ser un MongoID válido')
-  ],
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()){
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
-  peticionController.rejectPeticion
-);
+router.put("/:id/aprobar", permitirRoles("admin", "funcionario"), validar(idValido), peticionController.approvePeticion);
+router.put("/:id/rechazar", permitirRoles("admin", "funcionario"), validar(idValido), peticionController.rejectPeticion);
 
 module.exports = router;

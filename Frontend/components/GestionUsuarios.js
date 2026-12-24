@@ -1,7 +1,9 @@
 // Componente para listar, agregar, editar y eliminar usuarios, con filtros, ordenación y un modal de edición en dos columnas.
 import React, { useState, useEffect } from "react";
-import axios from "axios";
+import api, { mensajeDeError } from "../services/api";
+import useActualizar from "../services/useActualizar";
 import { toast } from "react-toastify";
+import { leerFoto } from "../services/imagen";
 import "./GestionUsuarios.css";
 
 const GestionUsuarios = () => {
@@ -25,22 +27,21 @@ const GestionUsuarios = () => {
   const [filterText, setFilterText] = useState("");
   const [sortBy, setSortBy] = useState("nombre");
   const [showModal, setShowModal] = useState(false);
-  const token = localStorage.getItem("token");
 
   useEffect(() => {
     fetchUsuarios();
-  }, [token]);
+  }, []);
 
   const fetchUsuarios = async () => {
     try {
-      const response = await axios.get("http://localhost:5000/api/users", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get("/users");
       setUsuarios(response.data);
     } catch (error) {
       console.error("Error al obtener usuarios:", error);
     }
   };
+
+  useActualizar(fetchUsuarios);
 
   const handleOpenModal = (user = null) => {
     setShowModal(true);
@@ -79,55 +80,47 @@ const GestionUsuarios = () => {
     }
   };
 
-  const handleFileUpload = (e) => {
+  const handleFileUpload = async (e) => {
     const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData({ ...formData, fotoPerfil: reader.result });
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    try {
+      const fotoPerfil = await leerFoto(file);
+      setFormData((datos) => ({ ...datos, fotoPerfil }));
+    } catch (error) {
+      toast.error(error.message);
     }
   };
 
   const handleSaveUser = async () => {
     try {
-      if (!formData.nombre || !formData.email || !formData.rol) {
+      if (!formData.nombre || !formData.email || !formData.rol || (!isEditing && !formData.password)) {
         toast.error("Todos los campos obligatorios deben ser completados");
         return;
       }
       if (isEditing) {
-        await axios.put(`http://localhost:5000/api/users/${currentUser.email}`, formData, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        await api.put(`/users/${currentUser._id}`, formData);
         toast.success("Usuario actualizado correctamente");
       } else {
-        await axios.post("http://localhost:5000/api/users", formData, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        await api.post("/users", formData);
         toast.success("Usuario agregado correctamente");
       }
-      const response = await axios.get("http://localhost:5000/api/users", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get("/users");
       setUsuarios(response.data);
       setShowModal(false);
     } catch (error) {
-      toast.error("Error al guardar usuario");
+      toast.error(mensajeDeError(error, "Error al guardar usuario"));
       console.error(error);
     }
   };
 
-  const handleDelete = async (email) => {
+  const handleDelete = async (id) => {
     if (window.confirm("¿Está seguro que desea eliminar este usuario?")) {
       try {
-        await axios.delete(`http://localhost:5000/api/users/${email}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        setUsuarios(usuarios.filter(user => user.email !== email));
+        await api.delete(`/users/${id}`);
+        setUsuarios(usuarios.filter(user => user._id !== id));
         toast.success("Usuario eliminado correctamente");
       } catch (error) {
-        toast.error("Error al eliminar usuario");
+        toast.error(mensajeDeError(error, "Error al eliminar usuario"));
         console.error(error);
       }
     }
@@ -205,7 +198,7 @@ const GestionUsuarios = () => {
                 <button className="btn editar" onClick={() => handleOpenModal(user)}>
                   Editar
                 </button>
-                <button className="btn eliminar" onClick={() => handleDelete(user.email)}>
+                <button className="btn eliminar" onClick={() => handleDelete(user._id)}>
                   Eliminar
                 </button>
               </td>
@@ -256,7 +249,7 @@ const GestionUsuarios = () => {
                 <div className="edit-field">
                   <input
                     type="password"
-                    placeholder={isEditing ? "Dejar en blanco para mantener" : ""}
+                    placeholder={isEditing ? "Dejar en blanco para mantener" : "Mínimo 8 caracteres"}
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     required={!isEditing}
@@ -384,4 +377,4 @@ const GestionUsuarios = () => {
   );
 };
 
-export default GestionUsuarios;
+export default GestionUsuarios;

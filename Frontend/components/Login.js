@@ -1,14 +1,16 @@
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 import { useForm } from "react-hook-form"; 
 import { yupResolver } from "@hookform/resolvers/yup"; 
 import * as yup from "yup";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import axios from "axios";
 import Modal from "react-modal";
 import "./Login.css";
 import LoadingScreen from "./LoadingScreen";
-import api from "../services/api";
+import api, { mensajeDeError } from "../services/api";
+import { AuthContext } from "../context/AuthContext";
+import AccesoDemo from "../demo/AccesoDemo";
+import { SOLO_DEMO, desactivarDemo } from "../demo/modo";
 
 // Configurar React Modal
 Modal.setAppElement("#root");
@@ -21,10 +23,11 @@ const loginSchema = yup.object().shape({
 
 const Login = () => {
   const navigate = useNavigate();
+  const { login } = useContext(AuthContext);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: yupResolver(loginSchema),
   });
-  const [isAdmin, setIsAdmin] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loggedUser, setLoggedUser] = useState(null);
   const [resetForm, setResetForm] = useState({ email: "", newPassword: "" });
@@ -32,8 +35,9 @@ const Login = () => {
 
   const onSubmit = async (data) => {
     setLoading(true);
+    desactivarDemo();
     try {
-      const response = await axios.post("http://localhost:5000/api/auth/login", {
+      const response = await api.post("/auth/login", {
         email: data.email,
         password: data.password,
       });
@@ -43,11 +47,7 @@ const Login = () => {
         setLoading(false);
         return;
       }
-      localStorage.setItem("token", token);
-      localStorage.setItem("role", usuario.rol);
-      localStorage.setItem("email", usuario.email);
-      localStorage.setItem("userId", usuario.id || usuario._id);
-      localStorage.setItem("nombre", usuario.nombre);
+      login({ token, usuario });
       setLoggedUser(usuario);
       toast.success("Inicio de sesión exitoso!");
       setTimeout(() => {
@@ -55,12 +55,7 @@ const Login = () => {
       }, 3000);
     } catch (error) {
       if (error.response) {
-        const { status } = error.response;
-        toast.error(
-          status === 401
-            ? "Credenciales incorrectas."
-            : "Error al iniciar sesión. Inténtalo más tarde."
-        );
+        toast.error(mensajeDeError(error, "Error al iniciar sesión. Inténtalo más tarde."));
       } else {
         toast.error("No se pudo conectar con el servidor.");
       }
@@ -85,8 +80,8 @@ const Login = () => {
       });
       toast.success(response.data.message);
     } catch (error) {
-      toast.error("Error al restablecer contraseña.");
-      console.error(error);
+      toast.error(mensajeDeError(error, "Error al restablecer contraseña."));
+      return;
     }
     setShowResetModal(false);
   };
@@ -99,8 +94,8 @@ const Login = () => {
         <div className="logo-container">
           <img src="/loginlogo.png" alt="Logo" className="login-logo" />
         </div>
-        <h1>Iniciar sesión</h1>
-        <form onSubmit={handleSubmit(onSubmit)}>
+        <h1>{SOLO_DEMO ? "Sistema de Tickets" : "Iniciar sesión"}</h1>
+        {!SOLO_DEMO && <form onSubmit={handleSubmit(onSubmit)}>
           <input type="email" placeholder="Email*" {...register("email")} />
           {errors.email && <p className="error-message">{errors.email.message}</p>}
           <input type="password" placeholder="Clave*" {...register("password")} />
@@ -133,7 +128,8 @@ const Login = () => {
           >
             Gmail Intranet
           </button>
-        </form>
+        </form>}
+        <AccesoDemo />
       </div>
 
       {/* Modal para restablecer contraseña */}
@@ -173,4 +169,4 @@ const Login = () => {
   );
 };
 
-export default Login;
+export default Login;

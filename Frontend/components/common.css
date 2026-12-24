@@ -36,6 +36,11 @@ button.close {
   color: #fff;
 }
 
+button.start {
+  background-color: #b9570c;
+  color: #fff;
+}
+
 button.reopen {
   background-color: #27ae60;
   color: #fff;

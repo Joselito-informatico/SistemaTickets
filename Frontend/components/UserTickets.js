@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useContext } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import api from "../services/api";
+import useActualizar from "../services/useActualizar";
 import "./Tickets.css";
 import { AuthContext } from "../context/AuthContext";
 
@@ -21,21 +22,19 @@ const UserTickets = () => {
 
   const fetchTickets = async () => {
     try {
-      const token = localStorage.getItem("token");
-      // Si el usuario es admin, se redirige
-      if (auth?.role === "admin") {
-        navigate("/tickets");
-        return;
-      }
-      const response = await axios.get(
-        `${process.env.REACT_APP_API_URL}/tickets/mis-tickets`,
-        { headers: { Authorization: `Bearer ${token}` } }
+      const response = await api.get(
+        `/tickets/mis-tickets`
       );
       setTickets(response.data);
     } catch (error) {
       console.error("Error al obtener tickets:", error);
     }
   };
+
+  useActualizar(fetchTickets);
+
+  // El funcionario abre la pantalla de atención; el usuario, la suya
+  const detalle = auth.role === "funcionario" ? "/adetalleticket" : "/udetalleticket";
 
   // Filtrado por título, categoría o estado (en minúsculas para comparar)
   const filteredTickets = tickets.filter((ticket) =>
@@ -99,7 +98,7 @@ const UserTickets = () => {
           {currentTickets.map((ticket) => (
             <tr
               key={ticket._id}
-              onClick={() => navigate(`/udetalleticket/${ticket._id}`)}
+              onClick={() => navigate(`${detalle}/${ticket._id}`)}
               style={{ cursor: "pointer" }}
             >
               <td>{ticket._id}</td>
@@ -107,9 +106,7 @@ const UserTickets = () => {
               <td>{ticket.categoria}</td>
               <td>
                 <span
-                  className={`estado-ticket ${
-                    ticket.estado.toLowerCase() === "abierto" ? "estado-abierto" : "estado-cerrado"
-                  }`}
+                  className={`estado-ticket estado-${ticket.estado.toLowerCase().replace(" ", "-")}`}
                 >
                   {ticket.estado}
                 </span>
@@ -136,4 +133,4 @@ const UserTickets = () => {
   );
 };
 
-export default UserTickets;
+export default UserTickets;

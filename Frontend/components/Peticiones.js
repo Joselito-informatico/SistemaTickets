@@ -1,6 +1,7 @@
 // Componente para la gestión de peticiones, con filtro, paginación y un modal armonioso para ver el detalle.
 import React, { useState, useEffect } from "react";
-import api from "../services/api";
+import api, { mensajeDeError } from "../services/api";
+import useActualizar from "../services/useActualizar";
 import { toast } from "react-toastify";
 import "./Peticiones.css";
 
@@ -8,23 +9,19 @@ const Peticiones = () => {
   const [peticiones, setPeticiones] = useState([]);
   const [selectedPeticion, setSelectedPeticion] = useState(null);
   const [showModal, setShowModal] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   // Estados para filtro y paginación
   const [filterText, setFilterText] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
-  const token = localStorage.getItem("token");
 
   useEffect(() => {
     fetchPeticiones();
-  }, [token]);
+  }, []);
 
   const fetchPeticiones = async () => {
-    setLoading(true);
     try {
-      const response = await api.get("/peticiones", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get("/peticiones");
       setPeticiones(response.data);
     } catch (error) {
       console.error("Error al obtener peticiones:", error);
@@ -33,6 +30,8 @@ const Peticiones = () => {
       setLoading(false);
     }
   };
+
+  useActualizar(fetchPeticiones);
 
   // Filtro: por detalle y/o usuario (nombre)
   const filteredPeticiones = peticiones.filter((p) =>
@@ -55,14 +54,12 @@ const Peticiones = () => {
   const handleApprove = async () => {
     if (!selectedPeticion) return;
     try {
-      await api.put(`/peticiones/${selectedPeticion._id}/aprobar`, {}, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await api.put(`/peticiones/${selectedPeticion._id}/aprobar`, {});
       toast.success("Petición aprobada y actualización realizada.");
       fetchPeticiones();
       setShowModal(false);
     } catch (error) {
-      toast.error("Error al aprobar la petición.");
+      toast.error(mensajeDeError(error, "Error al aprobar la petición."));
       console.error(error);
     }
   };
@@ -70,14 +67,12 @@ const Peticiones = () => {
   const handleReject = async () => {
     if (!selectedPeticion) return;
     try {
-      await api.put(`/peticiones/${selectedPeticion._id}/rechazar`, {}, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await api.put(`/peticiones/${selectedPeticion._id}/rechazar`, {});
       toast.success("Petición rechazada.");
       fetchPeticiones();
       setShowModal(false);
     } catch (error) {
-      toast.error("Error al rechazar la petición.");
+      toast.error(mensajeDeError(error, "Error al rechazar la petición."));
       console.error(error);
     }
   };
@@ -155,7 +150,7 @@ const Peticiones = () => {
                 <div className="preview-block">
                   <h3>Foto Actual</h3>
                   <img
-                    src={selectedPeticion.usuario?.fotoPerfil || "/default-user.png"}
+                    src={selectedPeticion.usuario?.fotoPerfil || "/Icono User.png"}
                     alt="Foto actual"
                     className="profile-pic"
                   />
@@ -191,4 +186,4 @@ const Peticiones = () => {
   );
 };
 
-export default Peticiones;
+export default Peticiones;

@@ -12,7 +12,9 @@ import {
   LineElement,
 } from "chart.js";
 import ChartDataLabels from "chartjs-plugin-datalabels";
-import axios from "axios";
+import api from "../services/api";
+import { leerSesion } from "../services/sesion";
+import useActualizar from "../services/useActualizar";
 import { useNavigate } from "react-router-dom";
 import "./Dashboard.css";
 
@@ -31,47 +33,36 @@ ChartJS.register(
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const [role, setRole] = useState(null);
+  const { role, userId } = leerSesion();
   const [users, setUsers] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
 
+  const fetchData = async () => {
+    try {
+      const endpoint =
+        role === "admin"
+          ? `/tickets`
+          : `/tickets/mis-tickets`;
+      const ticketsRes = await api.get(endpoint);
+      setTickets(ticketsRes.data);
+      if (role === "admin") {
+        const usersRes = await api.get(`/users`);
+        setUsers(usersRes.data);
+      }
+    } catch (error) {
+      console.error("Error al obtener datos:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const storedRole = localStorage.getItem("role") || "usuario";
-    setRole(storedRole);
+    fetchData();
   }, []);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      const token = localStorage.getItem("token");
-      if (!token) {
-        console.error("No hay token disponible, usuario no autenticado.");
-        return;
-      }
-      const config = { headers: { Authorization: `Bearer ${token}` } };
-      try {
-        const endpoint =
-          role === "admin"
-            ? `${process.env.REACT_APP_API_URL}/tickets`
-            : `${process.env.REACT_APP_API_URL}/tickets/mis-tickets`;
-        const ticketsRes = await axios.get(endpoint, config);
-        setTickets(ticketsRes.data);
-        if (role === "admin") {
-          const usersRes = await axios.get(`${process.env.REACT_APP_API_URL}/users`, config);
-          setUsers(usersRes.data);
-        }
-      } catch (error) {
-        console.error("Error al obtener datos:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (role) fetchData();
-  }, [role]);
-
-  const userId = localStorage.getItem("userId");
+  useActualizar(fetchData);
 
   // Para usuario: tickets creados por el usuario
   const myTickets = useMemo(() => {
@@ -85,6 +76,9 @@ const Dashboard = () => {
 
   const myOpenTicketsCount = myTickets.filter(
     (ticket) => ticket.estado.toLowerCase() === "abierto"
+  ).length;
+  const myInProgressCount = myTickets.filter(
+    (ticket) => ticket.estado.toLowerCase() === "en proceso"
   ).length;
   const myClosedTicketsCount = myTickets.filter(
     (ticket) => ticket.estado.toLowerCase() === "cerrado"
@@ -120,7 +114,7 @@ const Dashboard = () => {
     formatter: (value, context) => {
       const dataArr = context.chart.data.datasets[0].data;
       const total = dataArr.reduce((acc, curr) => acc + curr, 0);
-      return ((value / total) * 100).toFixed(1) + "%";
+      return value ? ((value / total) * 100).toFixed(1) + "%" : "";
     },
     font: { weight: "bold", size: 14 },
   };
@@ -156,8 +150,12 @@ const Dashboard = () => {
       trend[month] = (trend[month] || 0) + 1;
     });
     const sortedMonths = Object.keys(trend).sort((a, b) => {
-      // Para ordenar correctamente se puede comparar los años y los meses usando Date.parse
-      return new Date(a) - new Date(b);
+      // Los nombres están en español, así que se compara por año y posición del mes
+      const valor = (texto) => {
+        const [mes, anio] = texto.split(" - ");
+        return Number(anio) * 12 + monthNames.indexOf(mes);
+      };
+      return valor(a) - valor(b);
     });
     return {
       labels: sortedMonths,
@@ -190,12 +188,12 @@ const Dashboard = () => {
     };
   }, [users]);
 
-  // FUNCIONARIO: Tickets asignados por estado (solo "abierto" y "cerrado")
+  // FUNCIONARIO: Tickets asignados por estado 
   const ticketsByStateForFuncionario = useMemo(() => {
-    const states = { abierto: 0, cerrado: 0 };
+    const states = { abierto: 0, "en proceso": 0, cerrado: 0 };
     assignedTickets.forEach((ticket) => {
       const estado = ticket.estado.toLowerCase();
-      if (estado === "abierto" || estado === "cerrado") {
+      if (estado in states) {
         states[estado] = (states[estado] || 0) + 1;
       }
     });
@@ -205,7 +203,7 @@ const Dashboard = () => {
         {
           label: "Tickets por Estado",
           data: Object.values(states),
-          backgroundColor: ["#e74c3c", "#27ae60"],
+          backgroundColor: ["#e74c3c", "#e67e22", "#27ae60"],
         },
       ],
     };
@@ -242,8 +240,12 @@ const Dashboard = () => {
       trend[month] = (trend[month] || 0) + 1;
     });
     const sortedMonths = Object.keys(trend).sort((a, b) => {
-      // Para ordenar correctamente se puede comparar los años y los meses usando Date.parse
-      return new Date(a) - new Date(b);
+      // Los nombres están en español, así que se compara por año y posición del mes
+      const valor = (texto) => {
+        const [mes, anio] = texto.split(" - ");
+        return Number(anio) * 12 + monthNames.indexOf(mes);
+      };
+      return valor(a) - valor(b);
     });
     return {
       labels: sortedMonths,
@@ -260,11 +262,11 @@ const Dashboard = () => {
 
   // USUARIO: Gráfico Doughnut para "Mis Tickets"
   const userDonutData = {
-    labels: ["Abiertos", "Cerrados"],
+    labels: ["Abiertos", "En proceso", "Cerrados"],
     datasets: [
       {
-        data: [myOpenTicketsCount, myClosedTicketsCount],
-        backgroundColor: ["#27ae60", "#e74c3c"],
+        data: [myOpenTicketsCount, myInProgressCount, myClosedTicketsCount],
+        backgroundColor: ["#27ae60", "#e67e22", "#e74c3c"],
       },
     ],
   };
@@ -277,7 +279,7 @@ const Dashboard = () => {
         formatter: (value, context) => {
           const dataArr = context.chart.data.datasets[0].data;
           const total = dataArr.reduce((acc, curr) => acc + curr, 0);
-          return ((value / total) * 100).toFixed(1) + "%";
+          return value ? ((value / total) * 100).toFixed(1) + "%" : "";
         },
       },
       legend: {
@@ -382,7 +384,7 @@ const Dashboard = () => {
             <h2>Mis Tickets</h2>
             <Doughnut data={userDonutData} options={userDonutOptions} />
             <p className="total-text">
-              Abiertos: {myOpenTicketsCount} | Cerrados: {myClosedTicketsCount}
+              Abiertos: {myOpenTicketsCount} | En proceso: {myInProgressCount} | Cerrados: {myClosedTicketsCount}
             </p>
           </div>
           <div className="tickets-list">
@@ -419,4 +421,4 @@ const renderChartSummary = (labels, data, unit = "tickets") => {
   return labels.map((label, i) => `${label}: ${data[i]} ${unit}`).join(" | ");
 };
 
-export default Dashboard;
+export default Dashboard;

@@ -1,7 +1,7 @@
 // Componente para crear un ticket utilizando Lexical para el editor de texto enriquecido.
 
-import React, { useState } from "react";
-import axios from "axios";
+import React, { useEffect, useState } from "react";
+import api, { mensajeDeError } from "../services/api";
 import { toast } from "react-toastify";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
@@ -25,24 +25,24 @@ const editorConfig = {
   },
 };
 
+// Plugin que entrega el texto del editor cada vez que cambia
+const LexicalOnChangePlugin = ({ onChange }) => {
+  const [editor] = useLexicalComposerContext();
+  useEffect(
+    () => editor.registerUpdateListener(({ editorState }) => editorState.read(() => onChange($getRoot().getTextContent()))),
+    [editor, onChange]
+  );
+  return null;
+};
+
 const CrearTicket = () => {
   const [titulo, setTitulo] = useState("");
   const [categoria, setCategoria] = useState("Hardware");
   const [subcategoria, setSubcategoria] = useState(CATEGORIAS["Hardware"][0]);
   const [descripcion, setDescripcion] = useState("");
   const [loading, setLoading] = useState(false);
-
-  // Plugin para actualizar el estado del editor y capturar el contenido
-  function LexicalOnChangePlugin() {
-    const [editor] = useLexicalComposerContext();
-    editor.registerUpdateListener(({ editorState }) => {
-      editorState.read(() => {
-        const textContent = $getRoot().getTextContent();
-        setDescripcion(textContent);
-      });
-    });
-    return null;
-  }
+  // Al cambiar la clave, el editor se crea de nuevo y queda vacío
+  const [editorKey, setEditorKey] = useState(0);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -52,22 +52,17 @@ const CrearTicket = () => {
     }
     setLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      if (!token) {
-        toast.error("No estás autenticado.");
-        return;
-      }
-      await axios.post(
-        `${process.env.REACT_APP_API_URL}/tickets`,
-        { titulo, categoria, subcategoria, descripcion },
-        { headers: { Authorization: `Bearer ${token}` } }
+      await api.post(
+        `/tickets`,
+        { titulo, categoria, subcategoria, descripcion }
       );
       toast.success("Ticket creado correctamente");
       setTitulo("");
       setDescripcion("");
+      setEditorKey((k) => k + 1);
     } catch (error) {
       console.error("Error al crear ticket:", error);
-      toast.error("Error al crear ticket");
+      toast.error(mensajeDeError(error, "Error al crear ticket"));
     } finally {
       setLoading(false);
     }
@@ -110,14 +105,14 @@ const CrearTicket = () => {
           ))}
         </select>
         <label>Descripción</label>
-        <LexicalComposer initialConfig={editorConfig}>
+        <LexicalComposer key={editorKey} initialConfig={editorConfig}>
           <RichTextPlugin
             contentEditable={<ContentEditable className="editor-input" />}
             placeholder={<div className="editor-placeholder"></div>}
           />
           <HistoryPlugin />
           <AutoFocusPlugin />
-          <LexicalOnChangePlugin />
+          <LexicalOnChangePlugin onChange={setDescripcion} />
         </LexicalComposer>
         <button type="submit" disabled={loading}>
           {loading ? "Creando Ticket..." : "Crear Ticket"}
@@ -127,4 +122,4 @@ const CrearTicket = () => {
   );
 };
 
-export default CrearTicket;
+export default CrearTicket;
