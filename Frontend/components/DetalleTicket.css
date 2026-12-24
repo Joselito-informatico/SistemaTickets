@@ -39,6 +39,20 @@ h1 {
   background-color: var(--color-primario);
 }
 
+.estado-abierto {
+  background-color: #27ae60;
+}
+
+.acciones-estado {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.estado-en-proceso {
+  background-color: #b9570c;
+}
+
 .estado-cerrado {
   background-color: #999;
 }

@@ -1,11 +1,14 @@
 // Componente para gestionar la creación y eliminación de eventos.
 
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import api, { mensajeDeError } from "../services/api";
+import useActualizar from "../services/useActualizar";
 import { toast } from 'react-toastify';
+import { leerSesion } from "../services/sesion";
 import './GestionCalendario.css';
 
 const GestionCalendario = () => {
+  const { role, email } = leerSesion();
   const [events, setEvents] = useState([]);
   const [newEvent, setNewEvent] = useState({
     titulo: '',
@@ -20,12 +23,14 @@ const GestionCalendario = () => {
 
   const fetchEvents = async () => {
     try {
-      const response = await axios.get('http://localhost:5000/api/events');
+      const response = await api.get('/events');
       setEvents(response.data);
     } catch (error) {
       console.error('Error al obtener eventos:', error);
     }
   };
+
+  useActualizar(fetchEvents);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -43,27 +48,26 @@ const GestionCalendario = () => {
         fecha: newEvent.fecha,
         hora: newEvent.hora,
         descripcion: newEvent.descripcion,
-        creadoPor: localStorage.getItem('email'),
       };
-      const response = await axios.post('http://localhost:5000/api/events', eventData);
+      const response = await api.post('/events', eventData);
       setEvents([...events, response.data]);
       toast.success('Evento agregado correctamente');
       setNewEvent({ titulo: '', fecha: '', hora: '', descripcion: '' });
     } catch (error) {
       console.error('Error al agregar evento:', error);
-      toast.error('No se pudo agregar el evento');
+      toast.error(mensajeDeError(error, 'No se pudo agregar el evento'));
     }
   };
 
   const deleteEvent = async (id) => {
     if (window.confirm('¿Estás seguro de que deseas eliminar este evento?')) {
       try {
-        await axios.delete(`http://localhost:5000/api/events/${id}`);
+        await api.delete(`/events/${id}`);
         setEvents(events.filter((event) => event._id !== id));
         toast.success('Evento eliminado correctamente');
       } catch (error) {
         console.error('Error al eliminar evento:', error);
-        toast.error('No se pudo eliminar el evento');
+        toast.error(mensajeDeError(error, 'No se pudo eliminar el evento'));
       }
     }
   };
@@ -113,9 +117,11 @@ const GestionCalendario = () => {
                 <span>
                   {event.fecha} {event.hora} - {event.titulo}: {event.descripcion}
                 </span>
-                <button onClick={() => deleteEvent(event._id)} className="btn-eliminar">
-                  🗑️
-                </button>
+                {(role === "admin" || event.creadoPor === email) && (
+                  <button onClick={() => deleteEvent(event._id)} className="btn-eliminar" aria-label={`Eliminar ${event.titulo}`}>
+                    🗑️
+                  </button>
+                )}
               </li>
             ))
           )}
@@ -125,4 +131,4 @@ const GestionCalendario = () => {
   );
 };
 
-export default GestionCalendario;
+export default GestionCalendario;

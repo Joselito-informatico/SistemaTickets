@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import axios from "axios";
+import api from "../services/api";
+import { leerSesion } from "../services/sesion";
+import useActualizar from "../services/useActualizar";
+import Notificaciones from "./Notificaciones";
 import "./Header.css";
 
 const Header = ({ toggleNavbar, isCollapsed, onLogout, role }) => {
@@ -28,10 +31,10 @@ const Header = ({ toggleNavbar, isCollapsed, onLogout, role }) => {
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
+  const fetchEvents = () => {
     if (showCalendar) {
-      axios
-        .get(`${process.env.REACT_APP_API_URL}/events`)
+      api
+        .get(`/events`)
         .then((response) => {
           const sortedEvents = response.data.sort(
             (a, b) => new Date(`${a.fecha}T${a.hora}`) - new Date(`${b.fecha}T${b.hora}`)
@@ -42,7 +45,10 @@ const Header = ({ toggleNavbar, isCollapsed, onLogout, role }) => {
           console.error("Error al obtener eventos:", error);
         });
     }
-  }, [showCalendar]);
+  };
+
+  useEffect(fetchEvents, [showCalendar]);
+  useActualizar(fetchEvents);
 
   const goToProfile = () => navigate("/profile");
 
@@ -84,7 +90,7 @@ const Header = ({ toggleNavbar, isCollapsed, onLogout, role }) => {
       </div>
       <div className="header-right">
         <span className="greeting">
-          {`Hola, ${localStorage.getItem("nombre") || "Usuario"}`}
+          {`Hola, ${leerSesion().nombre || "Usuario"}`}
         </span>
         <button
           className="header-button profile"
@@ -94,13 +100,7 @@ const Header = ({ toggleNavbar, isCollapsed, onLogout, role }) => {
         >
           <i className="fas fa-user-circle"></i>
         </button>
-        <button
-          className="header-button notifications"
-          title="Notificaciones"
-          aria-label="Ver notificaciones"
-        >
-          <i className="fas fa-bell"></i>
-        </button>
+        <Notificaciones />
         <button
           className="header-button calendar"
           title="Calendario"
@@ -140,4 +140,4 @@ const Header = ({ toggleNavbar, isCollapsed, onLogout, role }) => {
   );
 };
 
-export default Header;
+export default Header;

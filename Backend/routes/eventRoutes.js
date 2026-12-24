@@ -1,42 +1,27 @@
-// Rutas para gestionar eventos.
+// Rutas para gestionar eventos. Todos los ven; el equipo de soporte los administra.
 
-const express = require('express');
-const router = express.Router();
-const { body, param, validationResult } = require('express-validator');
-const eventController = require('../controllers/eventController');
+const router = require("express").Router();
+const { body, param } = require("express-validator");
+const eventController = require("../controllers/eventController");
+const { permitirRoles } = require("../middlewares/authMiddleware");
+const validar = require("../middlewares/validar");
 
-router.get('/', eventController.getAllEvents);
-
+router.get("/", eventController.getAllEvents);
 router.post(
-  '/',
-  [
-    body('titulo').notEmpty().withMessage('El título es obligatorio').trim(),
-    body('fecha').notEmpty().withMessage('La fecha es obligatoria').trim(),
-    body('hora').notEmpty().withMessage('La hora es obligatoria').trim(),
-    body('creadoPor').notEmpty().withMessage('El campo "creadoPor" es obligatorio').trim()
-  ],
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
+  "/",
+  permitirRoles("admin", "funcionario"),
+  validar(
+    body("titulo").isString().trim().notEmpty().withMessage("El título es obligatorio"),
+    body("fecha").isDate().withMessage("La fecha no es válida"),
+    body("hora").matches(/^\d{2}:\d{2}$/).withMessage("La hora no es válida"),
+    body("descripcion").optional().isString().trim()
+  ),
   eventController.createEvent
 );
-
 router.delete(
-  '/:id',
-  [
-    param('id').isMongoId().withMessage('El ID debe ser un MongoID válido')
-  ],
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()){
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
+  "/:id",
+  permitirRoles("admin", "funcionario"),
+  validar(param("id").isMongoId().withMessage("El ID no es válido")),
   eventController.deleteEvent
 );
 

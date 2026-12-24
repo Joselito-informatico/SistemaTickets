@@ -1,224 +1,160 @@
-// Controlador para gestionar tickets: obtener, crear, actualizar, eliminar, asignar, enviar mensajes, cerrar/reabrir y actualizar estado.
+// Controlador de tickets. El acceso a cada ticket ya viene validado en req.ticket.
 
 const Ticket = require("../models/Ticket");
-const path = require("path");
+const User = require("../models/User");
+const { notificar, notificarRoles, enlaceCreador, enlaceGestion } = require("../services/notificaciones");
 
-exports.getTickets = async (req, res) => {
+const DATOS_PERSONA = "nombre email rol";
+
+const listar = async (filtro) => Ticket.find(filtro).populate("creadoPor asignadoA", DATOS_PERSONA);
+
+exports.getTickets = async (req, res, next) => {
   try {
-    let tickets;
-    // Rol admin ve todos; funcionario solo los asignados; usuario solo los creados.
-    if (req.user.rol === "admin") {
-      tickets = await Ticket.find().populate("creadoPor asignadoA", "nombre email rol");
-    } else if (req.user.rol === "funcionario") {
-      tickets = await Ticket.find({ asignadoA: req.user.id }).populate("creadoPor asignadoA", "nombre email rol");
-    } else if (req.user.rol === "usuario") {
-      tickets = await Ticket.find({ creadoPor: req.user.id }).populate("creadoPor asignadoA", "nombre email rol");
-    } else {
-      return res.status(403).json({ message: "No tienes permisos para ver estos tickets" });
-    }
-    res.status(200).json(tickets);
+    const filtros = { admin: {}, funcionario: { asignadoA: req.user._id }, usuario: { creadoPor: req.user._id } };
+    res.json(await listar(filtros[req.user.rol]));
   } catch (error) {
-    console.error("Error al obtener tickets:", error);
-    res.status(500).json({ message: "Error al obtener tickets" });
+    next(error);
   }
 };
 
-exports.getMisTickets = async (req, res) => {
+exports.getMisTickets = async (req, res, next) => {
   try {
-    let tickets;
-    if (req.user.rol === "funcionario") {
-      tickets = await Ticket.find({ asignadoA: req.user.id }).populate("creadoPor asignadoA", "nombre email rol");
-    } else if (req.user.rol === "usuario") {
-      tickets = await Ticket.find({ creadoPor: req.user.id }).populate("creadoPor asignadoA", "nombre email rol");
-    } else {
-      return res.status(403).json({ message: "No tienes permisos para ver estos tickets" });
-    }
-    res.status(200).json(tickets);
+    const campo = req.user.rol === "funcionario" ? "asignadoA" : "creadoPor";
+    res.json(await listar({ [campo]: req.user._id }));
   } catch (error) {
-    console.error("Error al obtener mis tickets:", error);
-    res.status(500).json({ message: "Error al obtener mis tickets" });
+    next(error);
   }
 };
 
-exports.getTicketById = async (req, res) => {
+exports.getTicketById = async (req, res, next) => {
   try {
-    const ticket = await Ticket.findById(req.params.id)
-      .populate("creadoPor asignadoA", "nombre email rol")
-      .populate("mensajes.usuario", "nombre email rol");
-    if (!ticket) return res.status(404).json({ message: "Ticket no encontrado" });
-    // Si funcionario, verificar permiso
-    if (req.user.rol === "funcionario" && ticket.asignadoA?._id.toString() !== req.user.id) {
-      return res.status(403).json({ message: "No tienes permiso para acceder a este ticket" });
-    }
-    res.status(200).json(ticket);
+    await req.ticket.populate("creadoPor asignadoA mensajes.usuario", DATOS_PERSONA);
+    res.json(req.ticket);
   } catch (error) {
-    console.error("Error al obtener el ticket:", error);
-    res.status(500).json({ message: "Error al obtener el ticket" });
+    next(error);
   }
 };
 
-exports.asignarTicket = async (req, res) => {
-  try {
-    if (req.user.rol !== "admin") {
-      return res.status(403).json({ message: "Solo los administradores pueden asignar tickets" });
-    }
-    const ticket = await Ticket.findById(req.params.id);
-    if (!ticket) return res.status(404).json({ message: "Ticket no encontrado" });
-    ticket.asignadoA = req.body.usuarioAsignado;
-    await ticket.save();
-    res.status(200).json({ message: "Ticket asignado correctamente" });
-  } catch (error) {
-    console.error("Error al asignar ticket:", error);
-    res.status(500).json({ message: "Error al asignar ticket" });
-  }
-};
-
-exports.crearTicket = async (req, res) => {
-  try {
-    const { titulo, categoria, subcategoria, descripcion, estado = "abierto" } = req.body;
-    const creadoPor = req.user.id;
-    if (!titulo || !categoria || !subcategoria || !descripcion) {
-      return res.status(400).json({ message: "Todos los campos son obligatorios" });
-    }
-    const nuevoTicket = new Ticket({ titulo, categoria, subcategoria, descripcion, creadoPor, estado });
-    await nuevoTicket.save();
-    res.status(201).json(nuevoTicket);
-  } catch (error) {
-    console.error("Error al crear ticket:", error);
-    res.status(500).json({ message: "Error al crear el ticket" });
-  }
-};
-
-exports.actualizarTicket = async (req, res) => {
+exports.crearTicket = async (req, res, next) => {
   try {
     const { titulo, categoria, subcategoria, descripcion } = req.body;
-    // Si hay archivos, se procesan
-    const archivos = req.files ? req.files.map((file) => file.path) : [];
-    const ticket = await Ticket.findById(req.params.id);
-    if (!ticket) {
-      return res.status(404).json({ message: "Ticket no encontrado" });
-    }
-    ticket.titulo = titulo || ticket.titulo;
-    ticket.categoria = categoria || ticket.categoria;
-    ticket.subcategoria = subcategoria || ticket.subcategoria;
-    ticket.descripcion = descripcion || ticket.descripcion;
-    if (archivos.length > 0) {
-      ticket.archivos = archivos;
-    }
-    await ticket.save();
-    res.status(200).json(ticket);
+    const ticket = await Ticket.create({ titulo, categoria, subcategoria, descripcion, creadoPor: req.user._id });
+    await notificarRoles(["admin"], `${req.user.nombre} creó el ticket «${titulo}»`, enlaceGestion(ticket));
+    res.status(201).json(ticket);
   } catch (error) {
-    console.error("Error al actualizar ticket:", error);
-    res.status(500).json({ message: "Error al actualizar el ticket" });
+    next(error);
   }
 };
 
-exports.eliminarTicket = async (req, res) => {
+exports.actualizarTicket = async (req, res, next) => {
   try {
-    const ticket = await Ticket.findByIdAndDelete(req.params.id);
-    if (!ticket) {
-      return res.status(404).json({ message: "Ticket no encontrado" });
-    }
-    res.status(200).json({ message: "Ticket eliminado correctamente" });
-  } catch (error) {
-    console.error("Error al eliminar ticket:", error);
-    res.status(500).json({ message: "Error al eliminar el ticket" });
-  }
-};
-
-exports.getMensajes = async (req, res) => {
-  try {
-    const ticket = await Ticket.findById(req.params.id).populate("mensajes.usuario", "nombre email rol");
-    if (!ticket) return res.status(404).json({ message: "Ticket no encontrado" });
-    res.status(200).json(ticket.mensajes);
-  } catch (error) {
-    console.error("Error al obtener mensajes:", error);
-    res.status(500).json({ message: "Error al obtener mensajes" });
-  }
-};
-
-exports.agregarMensaje = async (req, res) => {
-  try {
-    const { mensaje, usuario } = req.body;
-    const userId = usuario === "chatbot" ? null : req.user.id;
-    if (!mensaje) return res.status(400).json({ message: "El mensaje no puede estar vacío" });
-    const ticket = await Ticket.findById(req.params.id);
-    if (!ticket) return res.status(404).json({ message: "Ticket no encontrado" });
-    // Validar permisos para enviar mensaje
-    if (
-      usuario !== "chatbot" &&
-      ticket.creadoPor.toString() !== userId &&
-      ticket.asignadoA?.toString() !== userId &&
-      req.user.rol !== "admin"
-    ) {
-      return res.status(403).json({ message: "No tienes permiso para enviar mensajes en este ticket" });
-    }
-    ticket.mensajes.push({
-      usuario: usuario === "chatbot" ? { nombre: "Asistente Virtual", rol: "chatbot" } : req.user,
-      mensaje,
+    ["titulo", "categoria", "subcategoria", "descripcion"].forEach((campo) => {
+      if (req.body[campo]) req.ticket[campo] = req.body[campo];
     });
+    await req.ticket.save();
+    res.json(req.ticket);
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.eliminarTicket = async (req, res, next) => {
+  try {
+    await req.ticket.deleteOne();
+    res.json({ message: "Ticket eliminado correctamente" });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.asignarTicket = async (req, res, next) => {
+  try {
+    const { ticket } = req;
+    const funcionario = await User.findOne({ _id: req.body.usuarioAsignado, rol: "funcionario" });
+    if (!funcionario) {
+      return res.status(400).json({ message: "Debe seleccionar un funcionario" });
+    }
+    ticket.asignadoA = funcionario._id;
     await ticket.save();
+    await notificar([funcionario._id], `Te asignaron el ticket «${ticket.titulo}»`, enlaceGestion(ticket));
+    await notificar([ticket.creadoPor], `${funcionario.nombre} atenderá tu ticket «${ticket.titulo}»`, enlaceCreador(ticket));
+    res.json({ message: "Ticket asignado correctamente" });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getMensajes = async (req, res, next) => {
+  try {
+    await req.ticket.populate("mensajes.usuario", DATOS_PERSONA);
+    res.json(req.ticket.mensajes);
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.agregarMensaje = async (req, res, next) => {
+  try {
+    const { ticket } = req;
+    if (ticket.estado === "cerrado") {
+      return res.status(409).json({ message: "El ticket está cerrado" });
+    }
+    ticket.mensajes.push({ usuario: req.user._id, mensaje: req.body.mensaje });
+    await ticket.save();
+
+    const texto = `${req.user.nombre} escribió en «${ticket.titulo}»`;
+    if (ticket.creadoPor.toString() !== req.user.id) {
+      await notificar([ticket.creadoPor], texto, enlaceCreador(ticket));
+    }
+    if (ticket.asignadoA && ticket.asignadoA.toString() !== req.user.id) {
+      await notificar([ticket.asignadoA], texto, enlaceGestion(ticket));
+    }
+    await ticket.populate("mensajes.usuario", DATOS_PERSONA);
     res.status(201).json(ticket.mensajes);
   } catch (error) {
-    console.error("Error al agregar mensaje:", error);
-    res.status(500).json({ message: "Error al agregar mensaje" });
+    next(error);
   }
 };
 
-exports.cerrarTicket = async (req, res) => {
+const cambiarEstado = async (req, res, next, estado) => {
   try {
-    const ticket = await Ticket.findById(req.params.id);
-    if (!ticket) {
-      return res.status(404).json({ message: "Ticket no encontrado" });
-    }
-    ticket.estado = "cerrado";
-    await ticket.save();
-    res.status(200).json({ message: "Ticket cerrado correctamente" });
-  } catch (error) {
-    console.error("Error al cerrar ticket:", error);
-    res.status(500).json({ message: "Error al cerrar el ticket" });
-  }
-};
-
-exports.reabrirTicket = async (req, res) => {
-  try {
-    const ticket = await Ticket.findById(req.params.id);
-    if (!ticket) {
-      return res.status(404).json({ message: "Ticket no encontrado" });
-    }
-    ticket.estado = "abierto";
-    await ticket.save();
-    res.status(200).json({ message: "Ticket reabierto correctamente", ticket });
-  } catch (error) {
-    console.error("Error al reabrir ticket:", error);
-    res.status(500).json({ message: "Error interno del servidor" });
-  }
-};
-
-exports.updateTicketStatus = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { estado } = req.body;
-    if (!["abierto", "en proceso", "cerrado"].includes(estado)) {
-      return res.status(400).json({ message: "Estado inválido" });
-    }
-    const ticket = await Ticket.findById(id);
-    if (!ticket) {
-      return res.status(404).json({ message: "Ticket no encontrado" });
-    }
-    // Admin: cualquier ticket. Funcionario: solo los asignados.
-    // Creador: solo puede cerrar el suyo (lo usa el asistente virtual).
-    const esAdmin = req.user.rol === "admin";
-    const esAsignado = req.user.rol === "funcionario" && ticket.asignadoA?.toString() === req.user.id;
-    const cierraElSuyo = ticket.creadoPor.toString() === req.user.id && estado === "cerrado";
-    if (!esAdmin && !esAsignado && !cierraElSuyo) {
+    const { ticket } = req;
+    // El creador solo puede cerrar el suyo; lo usa el asistente virtual
+    if (req.user.rol === "usuario" && estado !== "cerrado") {
       return res.status(403).json({ message: "No tienes permiso para cambiar el estado de este ticket" });
     }
     ticket.estado = estado;
     await ticket.save();
+
+    const texto = `El ticket «${ticket.titulo}» quedó ${estado}`;
+    if (req.user.rol !== "usuario") {
+      await notificar([ticket.creadoPor], texto, enlaceCreador(ticket));
+    }
+    if (ticket.asignadoA && ticket.asignadoA.toString() !== req.user.id) {
+      await notificar([ticket.asignadoA], texto, enlaceGestion(ticket));
+    }
     res.json({ message: "Estado del ticket actualizado correctamente", ticket });
   } catch (error) {
-    console.error("Error al actualizar estado del ticket:", error);
-    res.status(500).json({ message: "Error al actualizar el estado del ticket" });
+    next(error);
+  }
+};
+
+exports.updateTicketStatus = (req, res, next) => cambiarEstado(req, res, next, req.body.estado);
+exports.cerrarTicket = (req, res, next) => cambiarEstado(req, res, next, "cerrado");
+exports.reabrirTicket = (req, res, next) => cambiarEstado(req, res, next, "abierto");
+
+// El asistente virtual no resolvió el problema: se avisa a quien debe atenderlo
+exports.pedirAyuda = async (req, res, next) => {
+  try {
+    const { ticket } = req;
+    const texto = `${req.user.nombre} necesita ayuda con «${ticket.titulo}»`;
+    if (ticket.asignadoA) {
+      await notificar([ticket.asignadoA], texto, enlaceGestion(ticket));
+    } else {
+      await notificarRoles(["admin"], texto, enlaceGestion(ticket));
+    }
+    res.json({ message: "Se avisó al equipo de soporte" });
+  } catch (error) {
+    next(error);
   }
 };

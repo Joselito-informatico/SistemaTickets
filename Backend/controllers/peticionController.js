@@ -1,68 +1,72 @@
-// Controlador para gestionar peticiones (consultas, cambios de foto, contraseña, etc.).
+// Controlador para gestionar peticiones (cambios de foto y de contraseña).
 
-const Peticion = require('../models/Peticion');
-const User = require('../models/User');
+const Peticion = require("../models/Peticion");
+const User = require("../models/User");
 const bcrypt = require("bcrypt");
+const { notificar, notificarRoles } = require("../services/notificaciones");
 
 // Formato de un hash de bcrypt; las peticiones antiguas pueden tener texto plano.
 const ES_HASH_BCRYPT = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
-exports.getAllPeticiones = async (req, res) => {
+exports.getAllPeticiones = async (req, res, next) => {
   try {
     // Las contraseñas no se envían al cliente
     const peticiones = await Peticion.find()
       .select("-nuevaContraseña -contraseñaAnterior")
-      .populate("usuario", "nombre fotoPerfil email");
-    if (!peticiones || peticiones.length === 0) {
-      return res.status(404).json({ message: "No hay peticiones registradas" });
-    }
+      .populate("usuario", "nombre fotoPerfil email rol");
     res.json(peticiones);
-  } catch (error) {
-    res.status(500).json({ message: "Error interno del servidor" });
-  }
-};
-
-exports.createPeticion = async (req, res, next) => {
-  try {
-    const { usuario, detalle, nuevaFoto } = req.body;
-    if (!usuario || !detalle || !nuevaFoto) {
-      return res.status(400).json({ message: 'Todos los campos son obligatorios' });
-    }
-    const nuevaPeticion = new Peticion({ usuario, detalle, nuevaFoto });
-    await nuevaPeticion.save();
-    res.status(201).json(nuevaPeticion);
   } catch (error) {
     next(error);
   }
 };
 
+exports.createPeticion = async (req, res, next) => {
+  try {
+    const { detalle, nuevaFoto } = req.body;
+    // La petición siempre queda a nombre de quien tiene la sesión
+    const peticion = await Peticion.create({ usuario: req.user._id, detalle, nuevaFoto });
+    await notificarRoles(["admin", "funcionario"], `${req.user.nombre} envió una petición: ${detalle}`, "/peticiones");
+    res.status(201).json(peticion);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Busca una petición pendiente que el usuario conectado pueda gestionar
+const buscarPendiente = async (req, res) => {
+  const peticion = await Peticion.findById(req.params.id);
+  const solicitante = peticion && (await User.findById(peticion.usuario));
+  let error;
+  if (!solicitante) error = [404, "Petición no encontrada"];
+  else if (peticion.estado !== "pendiente") error = [409, "La petición ya fue gestionada"];
+  // Solo el admin gestiona peticiones de funcionarios y administradores
+  else if (solicitante.rol !== "usuario" && req.user.rol !== "admin") {
+    error = [403, "Solo el admin puede gestionar esta petición"];
+  }
+  if (error) {
+    res.status(error[0]).json({ message: error[1] });
+    return {};
+  }
+  return { peticion, solicitante };
+};
+
 exports.approvePeticion = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const peticion = await Peticion.findById(id).populate("usuario", "rol fotoPerfil nombre email passwordHash");
-    if (!peticion) {
-      return res.status(404).json({ message: 'Petición no encontrada' });
-    }
-    if (peticion.estado !== "pendiente") {
-      return res.status(409).json({ message: "La petición ya fue gestionada" });
-    }
-    // Solo el admin puede cambiar contraseñas de funcionarios y administradores
-    if (peticion.nuevaContraseña && peticion.usuario.rol !== "usuario" && req.user.rol !== "admin") {
-      return res.status(403).json({ message: "Solo el admin puede gestionar esta petición" });
-    }
-    // Si se solicita cambiar la contraseña, actualizarla (hash)
-    if (peticion.nuevaContraseña) {
-      const hashedPassword = ES_HASH_BCRYPT.test(peticion.nuevaContraseña)
-        ? peticion.nuevaContraseña
-        : await bcrypt.hash(peticion.nuevaContraseña, 10);
-      await User.findByIdAndUpdate(peticion.usuario._id, { passwordHash: hashedPassword });
+    const { peticion, solicitante } = await buscarPendiente(req, res);
+    if (!peticion) return;
+    const nueva = peticion.nuevaContraseña;
+    if (nueva) {
+      solicitante.passwordHash = ES_HASH_BCRYPT.test(nueva) ? nueva : await bcrypt.hash(nueva, 10);
+      solicitante.tokenVersion += 1;
+      peticion.nuevaContraseña = undefined;
     } else if (peticion.nuevaFoto) {
-      // Actualizar foto de perfil
-      await User.findByIdAndUpdate(peticion.usuario._id, { fotoPerfil: peticion.nuevaFoto });
+      solicitante.fotoPerfil = peticion.nuevaFoto;
     }
-    peticion.estado = 'aprobado';
+    await solicitante.save();
+    peticion.estado = "aprobado";
     await peticion.save();
-    res.status(200).json({ message: 'Petición aprobada y actualización realizada' });
+    await notificar([solicitante._id], `Se aprobó tu petición: ${peticion.detalle}`, "/profile");
+    res.json({ message: "Petición aprobada y actualización realizada" });
   } catch (error) {
     next(error);
   }
@@ -70,18 +74,13 @@ exports.approvePeticion = async (req, res, next) => {
 
 exports.rejectPeticion = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const peticion = await Peticion.findById(id).populate("usuario", "rol");
-    if (!peticion) {
-      return res.status(404).json({ message: 'Petición no encontrada' });
-    }
-    // Solo el admin puede gestionar peticiones de funcionarios y administradores
-    if (peticion.usuario.rol !== "usuario" && req.user.rol !== "admin") {
-      return res.status(403).json({ message: "Solo el admin puede gestionar esta petición" });
-    }
-    peticion.estado = 'rechazado';
+    const { peticion, solicitante } = await buscarPendiente(req, res);
+    if (!peticion) return;
+    peticion.nuevaContraseña = undefined;
+    peticion.estado = "rechazado";
     await peticion.save();
-    res.status(200).json({ message: 'Petición rechazada' });
+    await notificar([solicitante._id], `Se rechazó tu petición: ${peticion.detalle}`, "/profile");
+    res.json({ message: "Petición rechazada" });
   } catch (error) {
     next(error);
   }

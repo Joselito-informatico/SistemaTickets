@@ -1,48 +1,37 @@
-// Configuración de Axios para las peticiones a la API.
+// Cliente HTTP único: agrega el token, maneja la sesión vencida y desvía la demo al servidor simulado.
 
 import axios from "axios";
-
-const API_URL = process.env.REACT_APP_API_URL || "http://localhost:5000/api";
+import { enDemo } from "../demo/modo";
+import { adaptadorDemo } from "../demo/servidor";
+import { borrarSesion, leerSesion } from "./sesion";
 
 const api = axios.create({
-  baseURL: API_URL,
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
 });
 
-api.interceptors.request.use(
-  (config) => {
-    if (!config.url.includes("/api/users/reset-password")) {
-      const token = localStorage.getItem("token");
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    }
+api.interceptors.request.use((config) => {
+  // En la demo ninguna petición sale del navegador
+  if (enDemo()) {
+    config.adapter = adaptadorDemo;
     return config;
-  },
-  (error) => Promise.reject(error)
-);
+  }
+  const { token } = leerSesion();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    console.error("Error en la API:", error.response || error.message);
+    // Sesión vencida o cerrada en otro lugar: se vuelve al inicio
+    if (error.response?.status === 401 && leerSesion().token && !error.config.url.startsWith("/auth/")) {
+      borrarSesion();
+      window.location.assign("/");
+    }
     return Promise.reject(error);
   }
 );
 
-// Funciones auxiliares
-export const getTicketById = async (id) => {
-  const response = await api.get(`/tickets/${id}`);
-  return response.data;
-};
-
-export const updateTicketStatus = async (id, estado) => {
-  try {
-    const response = await api.put(`/tickets/${id}/estado`, { estado });
-    return response.data;
-  } catch (error) {
-    console.error("Error al actualizar el estado del ticket:", error);
-    throw error;
-  }
-};
+export const mensajeDeError = (error, alternativa) => error.response?.data?.message || alternativa;
 
 export default api;

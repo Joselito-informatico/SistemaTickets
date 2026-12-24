@@ -59,12 +59,14 @@ const Navbar = ({ isCollapsed, role }) => {
             <span className="link-text">Perfil</span>
           </NavLink>
         </li>
-        <li>
-          <NavLink to="/gestion-calendario" className="nav-link">
-            <i className="fas fa-calendar-alt"></i>
-            <span className="link-text">Gestión de Calendario</span>
-          </NavLink>
-        </li>
+        {(role === "admin" || role === "funcionario") && (
+          <li>
+            <NavLink to="/gestion-calendario" className="nav-link">
+              <i className="fas fa-calendar-alt"></i>
+              <span className="link-text">Gestión de Calendario</span>
+            </NavLink>
+          </li>
+        )}
       </ul>
     </div>
   );

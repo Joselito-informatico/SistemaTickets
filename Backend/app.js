@@ -1,58 +1,41 @@
-// Punto de entrada del servidor. Configura Express, MongoDB, middlewares y rutas.
+// Configura Express: seguridad, middlewares y rutas. El arranque está en server.js.
 
 const express = require("express");
-const mongoose = require("mongoose");
 const cors = require("cors");
-const dotenv = require("dotenv");
+const helmet = require("helmet");
 const morgan = require("morgan");
 
-const userRoutes = require("./routes/userRoutes");
-const ticketRoutes = require("./routes/ticketRoutes");
-const eventRoutes = require("./routes/eventRoutes");
-const authRoutes = require("./routes/authRoutes");
-const peticionRoutes = require("./routes/peticionRoutes");
-const chatbotRoutes = require("./routes/chatbotRoutes");
+const { autenticar } = require("./middlewares/authMiddleware");
 const errorHandler = require("./middlewares/errorHandler");
 
-dotenv.config();
-
 const app = express();
-const PORT = process.env.PORT || 5000;
 
-// Middlewares globales
-app.use(cors());
-app.use(express.json());
-app.use(morgan("combined"));
+// Detrás de un proxy (Render, Railway, Nginx) hace falta para limitar intentos por IP real
+if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY));
 
-// Servir archivos estáticos (ej. imágenes subidas)
-app.use("/uploads", express.static("uploads"));
-
-// Conexión a MongoDB
-mongoose
-  .connect(process.env.MONGO_URI, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  })
-  .then(() => console.log("✅ Conexión a MongoDB Atlas exitosa"))
-  .catch((err) => console.error("❌ Error de conexión:", err.message));
-
-// Rutas API
-app.use("/api/users", userRoutes);
-app.use("/api/tickets", ticketRoutes);
-app.use("/api/events", eventRoutes);
-app.use("/api/auth", authRoutes);
-app.use("/api/peticiones", peticionRoutes);
-app.use("/api/chatbot", chatbotRoutes); // Se usa una única ruta para el chatbot
+app.use(helmet());
+app.use(cors({ origin: (process.env.FRONTEND_URL || "http://localhost:3000").split(",") }));
+app.use(express.json({ limit: "1mb" }));
+if (process.env.NODE_ENV !== "test") app.use(morgan("combined"));
 
 // Ruta raíz para verificar que la API esté funcionando
 app.get("/", (req, res) => {
   res.send("🚀 API en ejecución correctamente!");
 });
 
-// Middleware para manejar errores
+// Desde aquí toda la API exige sesión, salvo las rutas públicas definidas en el middleware.
+// Una ruta nueva queda protegida aunque se olvide indicar sus roles.
+app.use("/api", autenticar);
+
+app.use("/api/auth", require("./routes/authRoutes"));
+app.use("/api/users", require("./routes/userRoutes"));
+app.use("/api/tickets", require("./routes/ticketRoutes"));
+app.use("/api/events", require("./routes/eventRoutes"));
+app.use("/api/peticiones", require("./routes/peticionRoutes"));
+app.use("/api/chatbot", require("./routes/chatbotRoutes"));
+app.use("/api/notificaciones", require("./routes/notificacionRoutes"));
+
+app.use((req, res) => res.status(404).json({ message: "Ruta no encontrada" }));
 app.use(errorHandler);
 
-// Iniciar el servidor
-app.listen(PORT, () => {
-  console.log(`⚙️ Servidor ejecutándose en http://localhost:${PORT}`);
-});
+module.exports = app;

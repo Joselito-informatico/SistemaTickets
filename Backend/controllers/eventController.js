@@ -1,39 +1,36 @@
 // Controlador para manejar eventos (obtener, crear y eliminar).
 
-const Event = require('../models/Event');
+const Event = require("../models/Event");
 
 exports.getAllEvents = async (req, res, next) => {
   try {
-    const events = await Event.find();
-    res.status(200).json(events);
+    res.json(await Event.find());
   } catch (error) {
-    error.statusCode = 500;
     next(error);
   }
 };
 
 exports.createEvent = async (req, res, next) => {
-  const { titulo, fecha, hora, descripcion, creadoPor } = req.body;
-  if (!titulo || !fecha || !hora || !creadoPor) {
-    return res.status(400).json({ message: 'Todos los campos obligatorios' });
-  }
   try {
-    const event = new Event({ titulo, fecha, hora, descripcion, creadoPor });
-    await event.save();
+    const { titulo, fecha, hora, descripcion } = req.body;
+    // El autor sale de la sesión, no de lo que envía el cliente
+    const event = await Event.create({ titulo, fecha, hora, descripcion, creadoPor: req.user.email });
     res.status(201).json(event);
   } catch (error) {
-    error.statusCode = 500;
     next(error);
   }
 };
 
 exports.deleteEvent = async (req, res, next) => {
-  const { id } = req.params;
   try {
-    await Event.findByIdAndDelete(id);
-    res.status(200).json({ message: 'Evento eliminado correctamente' });
+    const event = await Event.findById(req.params.id);
+    if (!event) return res.status(404).json({ message: "Evento no encontrado" });
+    if (req.user.rol !== "admin" && event.creadoPor !== req.user.email) {
+      return res.status(403).json({ message: "Solo puedes eliminar los eventos que creaste" });
+    }
+    await event.deleteOne();
+    res.json({ message: "Evento eliminado correctamente" });
   } catch (error) {
-    error.statusCode = 500;
     next(error);
   }
 };

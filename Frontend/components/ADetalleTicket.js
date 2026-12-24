@@ -1,43 +1,51 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
-import api from "../services/api";
-import { AuthContext } from "../context/AuthContext";
+import { toast } from "react-toastify";
+import api, { mensajeDeError } from "../services/api";
+import useActualizar from "../services/useActualizar";
 import "./DetalleTicket.css";
 
 const ADetalleTicket = () => {
   const { id } = useParams();
-  const { auth } = useContext(AuthContext);
   const [ticket, setTicket] = useState(null);
+  const [error, setError] = useState("");
   const [mensajes, setMensajes] = useState([]);
   const [nuevoMensaje, setNuevoMensaje] = useState("");
-  const token = localStorage.getItem("token");
 
-  useEffect(() => {
-    fetchTicket();
-    fetchMensajes();
-    const interval = setInterval(fetchMensajes, 5000);
-    return () => clearInterval(interval);
-  }, [id]);
 
   const fetchTicket = async () => {
     try {
-      const response = await api.get(`/tickets/${id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/tickets/${id}`);
       setTicket(response.data);
     } catch (error) {
-      console.error("Error al obtener el ticket:", error);
+      setError(mensajeDeError(error, "No se pudo cargar el ticket"));
     }
   };
 
   const fetchMensajes = async () => {
     try {
-      const response = await api.get(`/tickets/${id}/mensajes`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await api.get(`/tickets/${id}/mensajes`);
       setMensajes(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
-      console.error("Error al obtener mensajes:", error);
+      // El motivo ya se muestra al cargar el ticket; se reintenta en la próxima consulta
+    }
+  };
+
+  const actualizar = () => {
+    fetchTicket();
+    fetchMensajes();
+  };
+
+  useEffect(actualizar, [id]);
+  useActualizar(actualizar, 5);
+
+  const cambiarEstado = async (estado) => {
+    try {
+      await api.put(`/tickets/${id}/estado`, { estado });
+      toast.success(`El ticket quedó ${estado}`);
+      fetchTicket();
+    } catch (error) {
+      toast.error(mensajeDeError(error, "No se pudo cambiar el estado"));
     }
   };
 
@@ -51,13 +59,12 @@ const ADetalleTicket = () => {
     try {
       await api.post(
         `/tickets/${id}/mensajes`,
-        { mensaje: nuevoMensaje },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { mensaje: nuevoMensaje }
       );
       setNuevoMensaje("");
       fetchMensajes();
     } catch (error) {
-      console.error("Error al enviar mensaje:", error);
+      toast.error(mensajeDeError(error, "No se pudo enviar el mensaje"));
     }
   };
 
@@ -67,7 +74,7 @@ const ADetalleTicket = () => {
         <>
           <h1>{ticket.titulo}</h1>
           <div className="ticket-info">
-            <span className={`estado-ticket ${ticket.estado.replace(" ", "-").toLowerCase()}`}>
+            <span className={`estado-ticket estado-${ticket.estado.replace(" ", "-").toLowerCase()}`}>
               {ticket.estado}
             </span>
             <p><strong>Categoría:</strong> {ticket.categoria}</p>
@@ -83,7 +90,16 @@ const ADetalleTicket = () => {
             </p>
           </div>
 
-          
+          <div className="acciones-estado">
+            {ticket.estado === "abierto" && (
+              <button className="start" onClick={() => cambiarEstado("en proceso")}>Marcar en proceso</button>
+            )}
+            {ticket.estado === "cerrado" ? (
+              <button className="reopen" onClick={() => cambiarEstado("abierto")}>Reabrir ticket</button>
+            ) : (
+              <button className="close" onClick={() => cambiarEstado("cerrado")}>Cerrar ticket</button>
+            )}
+          </div>
 
           <hr />
 
@@ -114,7 +130,7 @@ const ADetalleTicket = () => {
           </form>
         </>
       ) : (
-        <p>Cargando ticket...</p>
+        <p>{error || "Cargando ticket..."}</p>
       )}
     </div>
   );

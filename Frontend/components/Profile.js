@@ -1,45 +1,44 @@
 // Componente que muestra el perfil del usuario y permite solicitar cambio de foto.
 
 import React, { useState, useEffect } from "react";
-import api from "../services/api";
+import api, { mensajeDeError } from "../services/api";
+import useActualizar from "../services/useActualizar";
 import { toast } from "react-toastify";
+import { leerFoto } from "../services/imagen";
 import "./Profile.css";
 
 const Profile = () => {
   const [user, setUser] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
-  const token = localStorage.getItem("token") || "";
+
+  const fetchUserProfile = async () => {
+    try {
+      const response = await api.get("/users/profile");
+      if (response.data && Object.keys(response.data).length > 0) {
+        setUser(response.data);
+      } else {
+        console.warn("El endpoint devolvió un objeto vacío.");
+      }
+    } catch (error) {
+      console.error("Error al obtener el perfil del usuario:", error);
+      toast.error("Error al obtener el perfil");
+    }
+  };
 
   useEffect(() => {
-    const fetchUserProfile = async () => {
-      try {
-        const response = await api.get("/users/profile", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (response.data && Object.keys(response.data).length > 0) {
-          setUser(response.data);
-        } else {
-          console.warn("El endpoint devolvió un objeto vacío.");
-        }
-      } catch (error) {
-        console.error("Error al obtener el perfil del usuario:", error);
-        toast.error("Error al obtener el perfil");
-      }
-    };
-    if (token) {
-      fetchUserProfile();
-    }
-  }, [token]);
+    fetchUserProfile();
+  }, []);
+  useActualizar(fetchUserProfile);
 
-  const handleFileUpload = (e) => {
+  const handleFileUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setPreviewImage(reader.result);
-    };
-    reader.readAsDataURL(file);
+    try {
+      setPreviewImage(await leerFoto(file));
+    } catch (error) {
+      toast.error(error.message);
+    }
   };
 
   const handleSavePicture = async () => {
@@ -48,15 +47,13 @@ const Profile = () => {
       if (user.rol === "usuario") {
         await api.post(
           "/peticiones",
-          { usuario: user._id, detalle: "Cambio de foto de perfil", nuevaFoto: previewImage },
-          { headers: { Authorization: `Bearer ${token}` } }
+          { detalle: "Cambio de foto de perfil", nuevaFoto: previewImage }
         );
         toast.info("Solicitud enviada para aprobación.");
       } else {
         await api.put(
           `/users/${user._id}`,
-          { fotoPerfil: previewImage },
-          { headers: { Authorization: `Bearer ${token}` } }
+          { fotoPerfil: previewImage }
         );
         setUser({ ...user, fotoPerfil: previewImage });
         toast.success("Foto de perfil actualizada.");
@@ -64,7 +61,7 @@ const Profile = () => {
       setShowModal(false);
     } catch (error) {
       console.error("Error al actualizar la foto de perfil:", error);
-      toast.error("Error al actualizar la foto de perfil.");
+      toast.error(mensajeDeError(error, "Error al actualizar la foto de perfil."));
     }
   };
 
@@ -80,7 +77,7 @@ const Profile = () => {
     <div className="profile-container">
       <div className="profile-header">
         <div className="profile-picture-wrapper" onClick={() => setShowModal(true)}>
-          <img src={user.fotoPerfil || "/default-avatar.png"} alt="Foto de perfil" className="profile-picture" />
+          <img src={user.fotoPerfil || "/Icono User.png"} alt="Foto de perfil" className="profile-picture" />
           <div className="profile-overlay">Seleccionar</div>
         </div>
         <h1 className="profile-name">{user.nombre}</h1>
@@ -115,4 +112,4 @@ const Profile = () => {
   );
 };
 
-export default Profile;
+export default Profile;

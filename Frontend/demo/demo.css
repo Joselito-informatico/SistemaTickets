@@ -1,0 +1,100 @@
+/* Acceso a la demo en la pantalla de inicio */
+.demo-acceso {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #dae2f1;
+}
+
+.demo-acceso h2 {
+  font-size: 1.1rem;
+  color: #5c4e96;
+  margin-bottom: 0.25rem;
+}
+
+.demo-acceso > p {
+  font-size: 0.875rem;
+  color: #555;
+  margin-bottom: 1rem;
+}
+
+.demo-rol {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  background: #fff;
+  border: 1px solid #c9bfe3;
+  border-radius: 10px;
+  text-align: left;
+  color: #333;
+}
+
+.demo-rol:hover {
+  background: #f4f1fa;
+  border-color: #5c4e96;
+  transform: none;
+}
+
+.demo-rol:focus-visible,
+.demo-barra button:focus-visible,
+.demo-barra select:focus-visible {
+  outline: 2px solid #5c4e96;
+  outline-offset: 2px;
+}
+
+.demo-rol img {
+  width: 40px;
+  height: 40px;
+}
+
+.demo-rol strong,
+.demo-rol small {
+  display: block;
+}
+
+.demo-rol small {
+  font-size: 0.8125rem;
+  font-weight: normal;
+  color: #555;
+}
+
+/* Barra dentro del sistema */
+.demo-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-bottom: 20px;
+  padding: 10px 16px;
+  background: #f4f1fa;
+  border: 1px solid #c9bfe3;
+  border-radius: 8px;
+  color: #3d3269;
+  font-size: 0.875rem;
+}
+
+.demo-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.demo-barra select,
+.demo-barra button {
+  margin: 0;
+  padding: 7px 10px;
+  background: #fff;
+  border: 1px solid #5c4e96;
+  border-radius: 6px;
+  color: #3d3269;
+  font-size: 0.875rem;
+}
+
+.demo-barra select {
+  width: auto;
+  margin-left: 8px;
+}
